@@ -60,8 +60,7 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
   }
   const consultas = crearConsultas({ db, perfil, cats, fs });
   const recs = crearRecordatorios({ db, perfil, fs });
-  const avisarPendientes = () => recs.avisoInicio().then(m => m && aviso(m, 'info', 10000)).catch(() => {});
-  if (!previo) avisarPendientes();
+  // Sin aviso de pendientes al abrir: ya se ven en rojo en el historial.
   // Al volver a la app (iPhone/Android): recarga completa de la página.
   let oculta = 0;
   document.addEventListener('visibilitychange', () => {
