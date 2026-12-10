@@ -386,6 +386,8 @@
     }
 
     document.getElementById('nombrePerfil').innerText = perfil;
+    // Pesos colombianos con separador de miles: 1286527 -> $1.286.527 (negativos -> -$1.234)
+    const cop = v => (v < 0 ? '-' : '') + '$' + Math.round(Math.abs(+v || 0)).toLocaleString('es-CO');
 
     // ===== PERSONALIZACIÓN DE COLORES SEGÚN PERFIL =====
     const coloresPorPerfil = {
@@ -543,7 +545,7 @@
         const metodoTexto = metodoPagoActual === 'debito' ? 'Débito/Efectivo' : 'Crédito';
         // Si había un recordatorio pendiente de este pago, queda pagado (mensual → pasa al mes siguiente)
         const pagado = await recs.marcarSiCoincide(`${subcategoria} ${descripcion}`).catch(() => null);
-        mostrarMensaje(`Gasto registrado: $${monto} en ${categoria} - ${subcategoria} (${metodoTexto})${pagado ? ' · ' + pagado : ''}`, "exito");
+        mostrarMensaje(`Gasto registrado: ${cop(monto)} en ${categoria} - ${subcategoria} (${metodoTexto})${pagado ? ' · ' + pagado : ''}`, "exito");
         
         document.getElementById('descripcionGasto').value = '';
         document.getElementById('montoGasto').value = '';
@@ -581,7 +583,7 @@
           tipoMov: 'ingreso'
         });
         
-        mostrarMensaje(`Ingreso registrado: $${monto} (${tipo})`, "exito");
+        mostrarMensaje(`Ingreso registrado: ${cop(monto)} (${tipo})`, "exito");
         
         document.getElementById('descripcionIngreso').value = '';
         document.getElementById('montoIngreso').value = '';
@@ -675,17 +677,17 @@
           }
         });
 
-        document.getElementById('totalIngresos').innerText = `$${totalIngresosMensual}`;
-        document.getElementById('totalGastosDebito').innerText = `$${totalGastosDebitoMensual}`;
-        document.getElementById('totalGastosTarjeta').innerText = `$${totalGastosTarjetaMensual}`;
+        document.getElementById('totalIngresos').innerText = cop(totalIngresosMensual);
+        document.getElementById('totalGastosDebito').innerText = cop(totalGastosDebitoMensual);
+        document.getElementById('totalGastosTarjeta').innerText = cop(totalGastosTarjetaMensual);
 
         const diferenciaMensual = totalIngresosMensual - totalGastosDebitoMensual;
         const diferenciaElement = document.getElementById('diferenciaMes');
-        diferenciaElement.innerText = `${diferenciaMensual >= 0 ? '$' + diferenciaMensual : '-$' + Math.abs(diferenciaMensual)}`;
+        diferenciaElement.innerText = cop(diferenciaMensual);
         diferenciaElement.className = `valor ${diferenciaMensual >= 0 ? 'saldo-positivo' : 'saldo-negativo'}`;
 
         const saldoElement = document.getElementById('saldoDisponible');
-        saldoElement.innerText = `$${saldo}`;
+        saldoElement.innerText = cop(saldo);
         saldoElement.className = `saldo-valor ${saldo >= 0 ? 'saldo-positivo' : 'saldo-negativo'}`;
 
       } catch (error) {
@@ -811,7 +813,7 @@
 
         const montoClass = pend ? 'monto-pendiente' : mov.tipo === 'ingreso' ? 'monto-positivo' : 'monto-negativo';
         const signo = mov.tipo === 'ingreso' ? '+' : pend ? '' : '-';
-        const montoStr = pend && !mov.monto ? 'Pendiente' : `${signo}$${mov.monto}`;
+        const montoStr = pend && !mov.monto ? 'Pendiente' : `${signo}${cop(mov.monto)}`;
         const badgeClass = mov.usuario === 'Maria' ? 'badge-maria' : 'badge-andres';
         
         // Personalizar visualización para abonos
@@ -909,7 +911,7 @@
           tipoAbono: 'tarjeta' // Indicador para identificar abonos
         });
         
-        mostrarMensaje(`✅ Abono registrado: $${monto} a tarjeta de crédito`, "exito");
+        mostrarMensaje(`✅ Abono registrado: ${cop(monto)} a tarjeta de crédito`, "exito");
         
         cerrarModalAbono();
         
