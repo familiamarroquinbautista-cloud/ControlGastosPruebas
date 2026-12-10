@@ -3,735 +3,248 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
-  <title>Registro de Gastos</title>
+  <title>Registro · App Marsol</title>
+  <meta name="theme-color" content="#07070a">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Mona+Sans:wght@400..800&display=swap" rel="stylesheet">
   <style>
-    * {
-      margin: 0;
-      padding: 0;
-      box-sizing: border-box;
+    /* ===== Base ===== */
+    *,*::before,*::after{box-sizing:border-box}
+    html,body{margin:0;background:#07070a}
+    button,input,select{font:inherit;color:inherit}
+    :focus-visible{outline:2px solid #8ab4ff;outline-offset:3px}
+
+    body{
+      --phone:rgba(20,20,23,.72);
+      --card:rgba(255,255,255,.045);
+      --card-2:rgba(255,255,255,.08);
+      --ink:#f5f5f7; --ink-2:#b9b9c1; --ink-3:#85858e;
+      --line:rgba(255,255,255,.08);
+      --pos:#5ee0a0; --neg:#ff7a8a;
+      --ease:cubic-bezier(.2,.8,.2,1); --spring:cubic-bezier(.34,1.4,.64,1);
+      /* tinte por perfil (Andres por defecto) */
+      --a1:rgba(96,130,255,.55); --a2:rgba(80,200,255,.35); --a3:rgba(140,110,255,.5); --a4:rgba(110,150,255,.35);
+      --acc:#6aa8ff; --acc-2:#3474ff;
+      position:relative;
+      min-height:100svh;
+      overflow-x:clip;
+      color:var(--ink);
+      font-family:'Mona Sans',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;
+      font-size:15px;line-height:1.4;
+      color-scheme:dark;
+      -webkit-font-smoothing:antialiased;
+      -webkit-tap-highlight-color:transparent;
+    }
+    body.perfil-maria{
+      --a1:rgba(255,82,104,.55); --a2:rgba(255,160,130,.4); --a3:rgba(200,110,255,.45); --a4:rgba(255,150,190,.35);
+      --acc:#ff8fa3; --acc-2:#ff4f8b;
     }
 
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background: #f5f5f5;
-      color: #1e1e1e;
-      line-height: 1.5;
-      transition: background-color 0.4s ease, color 0.3s ease;
+    /* ===== Aurora (solo transforms) ===== */
+    .aurora{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:0}
+    .aurora span{position:absolute;width:70vmax;height:70vmax;border-radius:50%;animation:drift 26s ease-in-out infinite alternate}
+    .aurora .a{left:-24vmax;top:-10vmax;background:radial-gradient(closest-side,var(--a1),transparent 70%)}
+    .aurora .b{right:-28vmax;top:25%;background:radial-gradient(closest-side,var(--a2),transparent 70%);animation-duration:32s;animation-delay:-8s}
+    .aurora .c{left:-14vmax;bottom:-40vmax;background:radial-gradient(closest-side,var(--a3),transparent 70%);animation-duration:22s;animation-delay:-4s}
+    .aurora .d{right:-6vmax;bottom:-46vmax;background:radial-gradient(closest-side,var(--a4),transparent 70%);animation-duration:30s;animation-delay:-14s}
+    .aurora::after{
+      content:'';position:absolute;inset:0;
+      background:
+        radial-gradient(ellipse 70% 60% at 50% 45%,transparent 0,rgba(7,7,10,.45) 100%),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+    @keyframes drift{
+      0%{transform:translate3d(0,0,0) scale(1)}
+      50%{transform:translate3d(6vmax,-4vmax,0) scale(1.08)}
+      100%{transform:translate3d(-4vmax,5vmax,0) scale(.95)}
     }
 
-    .container {
-      max-width: 600px;
-      margin: 0 auto;
-      padding: 1rem;
-      width: 100%;
+    /* ===== Tarjeta principal (teléfono esmerilado) ===== */
+    .container{
+      position:relative;z-index:1;
+      width:min(100% - 24px,460px);
+      margin:24px auto 110px; /* espacio para el orbe de voz */
+      padding:24px 16px 14px;
+      border-radius:36px;
+      background:var(--phone);
+      -webkit-backdrop-filter:blur(30px) saturate(140%);
+      backdrop-filter:blur(30px) saturate(140%);
+      box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),inset 0 1px 0 rgba(255,255,255,.1),0 40px 100px -30px rgba(0,0,0,.8);
     }
+    .seccion{margin:22px 4px 10px;font-size:13px;font-weight:600;letter-spacing:.02em;color:var(--ink-3)}
 
     /* Header */
-    .header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 1.5rem;
-      padding-bottom: 0.8rem;
-      border-bottom: 1px solid rgba(224, 224, 224, 0.3);
-      flex-wrap: wrap;
-      gap: 0.5rem;
-      transition: border-color 0.3s ease;
-    }
+    .header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 4px}
+    .header h1{margin:0;font-size:26px;font-weight:750;letter-spacing:-.02em}
+    .perfil-info{display:flex;align-items:center;gap:8px;padding:4px 4px 4px 6px;border-radius:99px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line)}
+    .avatar{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;font-size:16px;
+      background:linear-gradient(145deg,var(--acc),var(--acc-2));box-shadow:inset 0 1px 1px rgba(255,255,255,.5),inset 0 -3px 6px rgba(0,0,0,.25)}
+    .perfil-nombre{font-weight:650;font-size:14px}
+    .btn-outline{border:0;border-radius:99px;padding:6px 12px;background:var(--card-2);color:var(--ink-2);font-size:12.5px;font-weight:600;cursor:pointer;transition:background-color .2s var(--ease),transform .16s var(--ease)}
+    .btn-outline:hover{background:rgba(255,255,255,.14)}
+    .btn-outline:active{transform:scale(.94)}
 
-    .header h1 {
-      font-size: 1.3rem;
-      font-weight: 400;
-      letter-spacing: 1px;
-      color: inherit;
-    }
+    /* Saldo */
+    .saldo-card{margin-top:18px;padding:18px 16px 14px;border-radius:22px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line)}
+    .saldo-label{display:block;color:var(--ink-3);font-size:12.5px;font-weight:600}
+    .saldo-valor{display:block;margin-top:2px;font-size:36px;font-weight:750;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+    .saldo-detalle{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+    .detalle-item{padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.035);box-shadow:inset 0 0 0 1px var(--line)}
+    .detalle-item .label{display:flex;align-items:center;justify-content:space-between;gap:6px;color:var(--ink-3);font-size:12px;font-weight:550}
+    .detalle-item .valor{margin-top:2px;font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}
+    .saldo-positivo{color:var(--pos)}
+    .saldo-negativo{color:var(--neg)}
+    .valor.tarjeta{color:var(--acc)}
+    .btn-abono-tarjeta{border:0;border-radius:99px;padding:3px 9px;background:var(--card-2);color:var(--ink);font-size:11.5px;font-weight:600;cursor:pointer;transition:background-color .2s var(--ease),transform .16s var(--ease)}
+    .btn-abono-tarjeta:hover{background:rgba(255,255,255,.16)}
+    .btn-abono-tarjeta:active{transform:scale(.92)}
 
-    .perfil-info {
-      display: flex;
-      align-items: center;
-      gap: 0.8rem;
-      flex-wrap: wrap;
+    /* Segmentados (tipo de movimiento y método de pago) */
+    .switch-buttons,.metodo-pago-opciones{
+      position:relative;display:grid;grid-template-columns:1fr 1fr;padding:4px;border-radius:16px;
+      background:var(--card);box-shadow:inset 0 0 0 1px var(--line)
     }
+    .seg-pill{position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);border-radius:12px;
+      background:rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.12);
+      transition:transform .42s var(--spring),background-color .3s var(--ease)}
+    .switch-buttons:has(.gasto.active) .seg-pill,
+    .metodo-pago-opciones:has(.credito.seleccionado) .seg-pill{transform:translateX(100%)}
+    .switch-buttons:has(.ingreso.active) .seg-pill{background:rgba(94,224,160,.2)}
+    .switch-buttons:has(.gasto.active) .seg-pill{background:rgba(255,122,138,.2)}
+    .switch-btn,.metodo-pago-opcion{
+      position:relative;height:42px;border:0;border-radius:12px;background:transparent;
+      color:var(--ink-3);font-size:14px;font-weight:650;cursor:pointer;transition:color .2s var(--ease)
+    }
+    .switch-btn.active,.metodo-pago-opcion.seleccionado{color:var(--ink)}
+    .switch-container{margin-top:18px}
 
-    .avatar {
-      width: 36px;
-      height: 36px;
-      border-radius: 50%;
-      background: rgba(255,255,255,0.2);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 1.1rem;
-      border: 1px solid rgba(255,255,255,0.2);
-      backdrop-filter: blur(2px);
+    /* Formulario */
+    .card{margin-top:12px}
+    .card h2{display:none}
+    .campos-registro{display:flex;flex-direction:column;gap:12px}
+    .campo{display:flex;flex-direction:column;gap:6px}
+    .campo label,.modal-campo label,.metodo-pago-label{margin:0 4px;color:var(--ink-3);font-size:12.5px;font-weight:600}
+    .metodo-pago-container{display:flex;flex-direction:column;gap:6px}
+    input,select{
+      width:100%;height:48px;padding:0 14px;border:0;border-radius:14px;
+      background:var(--card);box-shadow:inset 0 0 0 1px var(--line);
+      font-size:16px;outline:none;transition:box-shadow .2s var(--ease),background-color .2s var(--ease)
     }
-
-    .perfil-nombre {
-      font-weight: 500;
-      font-size: 0.95rem;
+    input::placeholder{color:#6c6c75}
+    input:focus,select:focus{background:var(--card-2);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.85)}
+    select{appearance:none;-webkit-appearance:none;padding-right:38px;cursor:pointer;
+      background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23b9b9c1' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+      background-repeat:no-repeat;background-position:right 14px center;background-size:14px}
+    select option{background:#1b1b1f;color:var(--ink)}
+    #montoGasto,#montoIngreso{height:60px;font-size:28px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+    .campo-row{display:flex;flex-direction:column;gap:14px}
+    .btn-registro{
+      display:flex;align-items:center;justify-content:center;height:56px;border:0;border-radius:18px;cursor:pointer;
+      background:linear-gradient(180deg,#f6f6f8,#d6d6dc);color:#111114;font-size:16px;font-weight:650;
+      box-shadow:inset 0 1px 0 #fff,0 10px 24px -12px rgba(255,255,255,.35);
+      transition:transform .16s var(--ease),box-shadow .22s var(--ease)
     }
-
-    .btn-outline {
-      padding: 0.4rem 0.8rem;
-      background: transparent;
-      border: 1px solid;
-      border-radius: 6px;
-      font-size: 0.85rem;
-      cursor: pointer;
-      transition: all 0.2s;
-      text-decoration: none;
-      display: inline-block;
-      backdrop-filter: blur(2px);
-    }
-
-    .btn-outline:hover {
-      transform: translateY(-1px);
-      box-shadow: 0 4px 8px rgba(0,0,0,0.1);
-    }
-
-    /* Navegación módulos */
-    .nav-modulos {
-      border-radius: 12px;
-      padding: 1.2rem;
-      margin-bottom: 1.5rem;
-      backdrop-filter: blur(4px);
-      transition: background-color 0.3s ease, border-color 0.3s ease;
-    }
-
-    .nav-modulos h2 {
-      font-size: 0.9rem;
-      font-weight: 400;
-      margin-bottom: 0.8rem;
-      letter-spacing: 0.5px;
-      opacity: 0.8;
-    }
-
-    .nav-botones {
-      display: flex;
-      gap: 0.6rem;
-      flex-wrap: wrap;
-    }
-
-    .btn-modulo {
-      padding: 0.7rem 0.5rem;
-      background: transparent;
-      border: 1px solid;
-      border-radius: 6px;
-      font-size: 0.85rem;
-      cursor: pointer;
-      transition: all 0.2s;
-      text-decoration: none;
-      flex: 1 1 auto;
-      text-align: center;
-      min-width: 100px;
-      backdrop-filter: blur(2px);
-    }
-
-    .btn-modulo:hover {
-      transform: translateY(-1px);
-      box-shadow: 0 4px 8px rgba(0,0,0,0.1);
-    }
-
-    /* Saldo disponible */
-    .saldo-card {
-      border-radius: 12px;
-      padding: 1.2rem;
-      margin-bottom: 1.5rem;
-      backdrop-filter: blur(4px);
-      transition: background-color 0.3s ease, border-color 0.3s ease;
-    }
-
-    .saldo-principal {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 1rem;
-      padding-bottom: 0.8rem;
-      border-bottom: 1px solid rgba(255,255,255,0.1);
-    }
-
-    .saldo-info {
-      display: flex;
-      flex-direction: column;
-    }
-
-    .saldo-label {
-      font-size: 0.75rem;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      opacity: 0.7;
-    }
-
-    .saldo-valor {
-      font-size: 1.6rem;
-      font-weight: 300;
-      word-break: break-word;
-      transition: color 0.3s ease;
-    }
-
-    .saldo-positivo {
-      color: #2c5a2c;
-    }
-
-    .saldo-negativo {
-      color: #8b3a3a;
-    }
-
-    .saldo-detalle {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 0.3rem;
-      text-align: center;
-      font-size: 0.8rem;
-    }
-
-    .detalle-item .label {
-      font-size: 0.7rem;
-      text-transform: uppercase;
-      opacity: 0.6;
-    }
-
-    .detalle-item .valor {
-      font-weight: 500;
-    }
-
-    .detalle-item .valor.tarjeta {
-      color: #8b4a4a;
-    }
-
-    /* Botón de abono a tarjeta */
-    .btn-abono-tarjeta {
-      background: transparent;
-      border: 1px solid currentColor;
-      border-radius: 16px;
-      padding: 0.2rem 0.6rem;
-      font-size: 0.65rem;
-      cursor: pointer;
-      transition: all 0.2s;
-      color: inherit;
-      white-space: nowrap;
-      opacity: 0.7;
-    }
-
-    .btn-abono-tarjeta:hover {
-      opacity: 1;
-      transform: translateY(-1px);
-      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-    }
-
-    /* Modal de abono */
-    .modal-overlay {
-      display: none;
-      position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      background: rgba(0,0,0,0.5);
-      z-index: 1000;
-      justify-content: center;
-      align-items: center;
-      backdrop-filter: blur(4px);
-    }
-
-    .modal-overlay.active {
-      display: flex;
-    }
-
-    .modal-contenido {
-      background: white;
-      border-radius: 20px;
-      padding: 1.5rem;
-      max-width: 400px;
-      width: 90%;
-      max-height: 90vh;
-      overflow-y: auto;
-      box-shadow: 0 20px 40px rgba(0,0,0,0.2);
-      color: #1e1e1e;
-    }
-
-    .modal-contenido h3 {
-      font-size: 1.1rem;
-      font-weight: 400;
-      margin-bottom: 1.5rem;
-      padding-bottom: 0.5rem;
-      border-bottom: 1px solid #e0e0e0;
-    }
-
-    .modal-campo {
-      margin-bottom: 1.2rem;
-    }
-
-    .modal-campo label {
-      display: block;
-      font-size: 0.85rem;
-      margin-bottom: 0.3rem;
-      opacity: 0.7;
-    }
-
-    .modal-campo input, .modal-campo select {
-      width: 100%;
-      padding: 0.8rem;
-      border: 1px solid #e0e0e0;
-      border-radius: 8px;
-      font-size: 1rem;
-      background: white;
-      color: #1e1e1e;
-    }
-
-    .modal-campo input[type="text"] {
-      -moz-appearance: textfield;
-      appearance: textfield;
-    }
-
-    .modal-campo input[type="text"]::-webkit-outer-spin-button,
-    .modal-campo input[type="text"]::-webkit-inner-spin-button {
-      -webkit-appearance: none;
-      margin: 0;
-    }
-
-    .modal-botones {
-      display: flex;
-      gap: 0.8rem;
-      margin-top: 2rem;
-    }
-
-    .modal-btn {
-      flex: 1;
-      padding: 0.8rem;
-      border: 1px solid;
-      border-radius: 8px;
-      font-size: 0.9rem;
-      cursor: pointer;
-      background: transparent;
-      transition: all 0.2s;
-    }
-
-    .modal-btn.primario {
-      background: #2c5a2c;
-      border-color: #2c5a2c;
-      color: white;
-    }
-
-    .modal-btn.primario:hover {
-      background: #1e3f1e;
-    }
-
-    .modal-btn.secundario {
-      border-color: #8b3a3a;
-      color: #8b3a3a;
-    }
-
-    .modal-btn.secundario:hover {
-      background: #fcf0f0;
-    }
-
-    /* Switch Ingreso/Gasto */
-    .switch-container {
-      border-radius: 12px;
-      padding: 1.2rem;
-      margin-bottom: 1.5rem;
-      backdrop-filter: blur(4px);
-      transition: background-color 0.3s ease, border-color 0.3s ease;
-    }
-
-    .switch-label {
-      display: flex;
-      justify-content: center;
-      margin-bottom: 0.8rem;
-      font-size: 0.85rem;
-      opacity: 0.7;
-    }
-
-    .switch-buttons {
-      display: flex;
-      gap: 0.4rem;
-      background: rgba(0,0,0,0.1);
-      padding: 0.25rem;
-      border-radius: 50px;
-    }
-
-    .switch-btn {
-      flex: 1;
-      padding: 0.7rem 0.3rem;
-      border: none;
-      border-radius: 50px;
-      font-size: 0.95rem;
-      font-weight: 500;
-      cursor: pointer;
-      background: transparent;
-      transition: all 0.2s;
-    }
-
-    .switch-btn.ingreso.active {
-      color: white;
-    }
-
-    .switch-btn.gasto.active {
-      color: white;
-    }
-
-    /* Cards */
-    .card {
-      border-radius: 12px;
-      padding: 1.2rem;
-      margin-bottom: 1.5rem;
-      backdrop-filter: blur(4px);
-      transition: background-color 0.3s ease, border-color 0.3s ease;
-    }
-
-    .card h2 {
-      font-size: 1rem;
-      font-weight: 400;
-      margin-bottom: 1rem;
-      padding-bottom: 0.5rem;
-      border-bottom: 1px solid rgba(255,255,255,0.1);
-    }
-
-    /* Campos de registro */
-    .campos-registro {
-      background: rgba(0,0,0,0.05);
-      border: 1px solid rgba(255,255,255,0.1);
-      border-radius: 8px;
-      padding: 1rem;
-      backdrop-filter: blur(2px);
-    }
-
-    .campo {
-      margin-bottom: 0.8rem;
-    }
-
-    .campo label {
-      display: block;
-      font-size: 0.8rem;
-      margin-bottom: 0.2rem;
-      opacity: 0.7;
-    }
-
-    .campo input, .campo select {
-      width: 100%;
-      padding: 0.7rem;
-      border: 1px solid rgba(255,255,255,0.2);
-      border-radius: 6px;
-      font-size: 1rem;
-      background: rgba(255,255,255,0.1);
-      color: inherit;
-      -webkit-appearance: none;
-      appearance: none;
-    }
-
-    .campo input::placeholder {
-      color: rgba(255,255,255,0.3);
-    }
-
-    .campo input[type="text"] {
-      -moz-appearance: textfield;
-      appearance: textfield;
-    }
-    
-    .campo input[type="text"]::-webkit-outer-spin-button,
-    .campo input[type="text"]::-webkit-inner-spin-button {
-      -webkit-appearance: none;
-      margin: 0;
-    }
-
-    /* Método de pago */
-    .metodo-pago-container {
-      margin-bottom: 0.8rem;
-    }
-
-    .metodo-pago-label {
-      display: block;
-      font-size: 0.8rem;
-      margin-bottom: 0.3rem;
-      opacity: 0.7;
-    }
-
-    .metodo-pago-opciones {
-      display: flex;
-      gap: 0.4rem;
-      background: rgba(0,0,0,0.1);
-      padding: 0.25rem;
-      border-radius: 6px;
-      flex-wrap: wrap;
-    }
-
-    .metodo-pago-opcion {
-      flex: 1 1 auto;
-      padding: 0.6rem 0.3rem;
-      border: none;
-      border-radius: 4px;
-      font-size: 0.85rem;
-      font-weight: 500;
-      cursor: pointer;
-      background: transparent;
-      text-align: center;
-      min-width: 80px;
-      transition: all 0.2s;
-    }
-
-    .metodo-pago-opcion.seleccionado {
-      color: white;
-    }
-
-    .campo-row {
-      display: flex;
-      gap: 0.8rem;
-      align-items: flex-end;
-      flex-wrap: wrap;
-    }
-
-    .campo-row .campo {
-      flex: 1 1 150px;
-      margin-bottom: 0;
-    }
-
-    .btn-registro {
-      padding: 0.7rem 1rem;
-      background: transparent;
-      border: 1px solid;
-      border-radius: 6px;
-      font-size: 0.9rem;
-      cursor: pointer;
-      white-space: nowrap;
-      flex: 1 1 auto;
-      min-width: 120px;
-      transition: all 0.2s;
-      backdrop-filter: blur(2px);
-    }
-
-    .btn-registro:hover {
-      transform: translateY(-1px);
-      box-shadow: 0 4px 8px rgba(0,0,0,0.1);
-    }
+    .btn-registro:hover{box-shadow:inset 0 1px 0 #fff,0 14px 30px -12px rgba(255,255,255,.45)}
+    .btn-registro:active{transform:scale(.97)}
 
     /* Mensajes */
-    .mensaje {
-      margin: 1rem 0;
-      padding: 0.8rem;
-      border-radius: 6px;
-      font-size: 0.9rem;
-      border: 1px solid;
-      display: none;
-      word-break: break-word;
-      backdrop-filter: blur(4px);
+    .mensaje{display:none;margin-top:12px;padding:12px 14px;border-radius:14px;font-size:14px;font-weight:600;animation:rise .3s var(--ease)}
+    .mensaje.exito{background:rgba(94,224,160,.12);color:var(--pos);box-shadow:inset 0 0 0 1px rgba(94,224,160,.3)}
+    .mensaje.error{background:rgba(255,122,138,.12);color:var(--neg);box-shadow:inset 0 0 0 1px rgba(255,122,138,.3)}
+
+    /* Historial */
+    .historial-container{display:flex;flex-direction:column;max-height:420px;overflow-y:auto;border-radius:18px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line)}
+    .empty-state{padding:24px;text-align:center;color:var(--ink-3);font-size:14px}
+    .item-row{
+      display:grid;grid-template-columns:auto 1fr auto 28px;
+      grid-template-areas:"desc desc monto del" "fecha user monto del";
+      align-items:center;column-gap:8px;row-gap:2px;padding:12px 10px 12px 14px;border-top:1px solid var(--line)
+    }
+    .item-row:first-child{border-top:0}
+    .item-descripcion{grid-area:desc;min-width:0}
+    .item-titulo{overflow:hidden;font-size:14.5px;font-weight:650;white-space:nowrap;text-overflow:ellipsis}
+    .item-titulo:empty::before{content:'Sin descripción';color:var(--ink-3);font-weight:500}
+    .item-categoria{overflow:hidden;color:var(--ink-2);font-size:12.5px;white-space:nowrap;text-overflow:ellipsis}
+    .item-fecha{grid-area:fecha;color:var(--ink-3);font-size:11.5px;font-variant-numeric:tabular-nums}
+    .item-usuario{grid-area:user}
+    .badge{display:inline-block;padding:1px 8px;border-radius:99px;font-size:11px;font-weight:650}
+    .badge-maria{background:rgba(255,143,163,.16);color:#ffb3c0}
+    .badge-andres{background:rgba(106,168,255,.16);color:#a9cbff}
+    .item-monto{grid-area:monto;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+    .monto-positivo{color:var(--pos)}
+    .monto-negativo{color:var(--ink)}
+    .btn-eliminar{grid-area:del;width:28px;height:28px;border:0;border-radius:50%;background:transparent;color:var(--ink-3);font-size:18px;line-height:1;cursor:pointer;transition:background-color .2s var(--ease),color .2s var(--ease)}
+    .btn-eliminar:hover{background:rgba(255,122,138,.15);color:var(--neg)}
+
+    .home-ind{display:block;width:120px;height:5px;margin:18px auto 0;border-radius:99px;background:rgba(255,255,255,.3)}
+
+    /* Modal abono */
+    .modal-overlay{position:fixed;inset:0;z-index:10;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(7,7,10,.6);
+      -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+    .modal-overlay.active{display:flex}
+    .modal-contenido{width:min(100%,400px);padding:22px 16px 16px;border-radius:28px;background:rgba(24,24,28,.92);
+      box-shadow:inset 0 0 0 1px rgba(255,255,255,.1),0 40px 100px -30px rgba(0,0,0,.9);animation:rise .3s var(--ease)}
+    .modal-contenido h3{margin:0 4px 14px;font-size:20px;font-weight:700;letter-spacing:-.01em;text-transform:none}
+    .modal-campo{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+    .modal-botones{display:grid;grid-template-columns:1fr 1.4fr;gap:8px;margin-top:6px}
+    .modal-btn{height:50px;border:0;border-radius:16px;font-size:15px;font-weight:650;cursor:pointer;transition:transform .16s var(--ease)}
+    .modal-btn:active{transform:scale(.97)}
+    .modal-btn.secundario{background:var(--card-2);color:var(--ink)}
+    .modal-btn.primario{background:linear-gradient(180deg,#f6f6f8,#d6d6dc);color:#111114}
+
+    @keyframes rise{from{opacity:0;transform:translateY(8px)}}
+
+    @media (max-width:420px){
+      .container{width:100%;margin:0;min-height:100svh;border-radius:0;padding:20px 12px 110px}
+      .saldo-valor{font-size:32px}
     }
 
-    .mensaje.exito {
-      background: rgba(44, 90, 44, 0.2);
-      border-color: rgba(44, 90, 44, 0.3);
-      color: inherit;
-    }
-
-    .mensaje.error {
-      background: rgba(139, 58, 58, 0.2);
-      border-color: rgba(139, 58, 58, 0.3);
-      color: inherit;
-    }
-
-    /* Empty state */
-    .empty-state {
-      text-align: center;
-      opacity: 0.6;
-      padding: 2rem 0;
-      font-size: 0.9rem;
-    }
-
-    /* Estilos para el historial */
-    .monto-positivo {
-      color: #2c5a2c;
-    }
-    
-    .monto-negativo {
-      color: #8b3a3a;
-    }
-    
-    .badge {
-      display: inline-block;
-      padding: 0.2rem 0.5rem;
-      border-radius: 4px;
-      font-size: 0.7rem;
-      transition: all 0.3s ease;
-    }
-    
-    .historial-container {
-      max-height: 400px;
-      overflow-y: auto;
-    }
-    
-    .item-row {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      padding: 0.8rem;
-      border-bottom: 1px solid rgba(255,255,255,0.1);
-      flex-wrap: wrap;
-      position: relative;
-      transition: background-color 0.2s;
-    }
-    
-    .item-row:hover {
-      background-color: rgba(255,255,255,0.05);
-    }
-    
-    .item-fecha {
-      min-width: 80px;
-      font-size: 0.75rem;
-      opacity: 0.6;
-    }
-    
-    .item-usuario {
-      min-width: 60px;
-      font-size: 0.8rem;
-    }
-    
-    .item-descripcion {
-      flex: 1;
-      min-width: 150px;
-    }
-    
-    .item-titulo {
-      font-weight: 500;
-      font-size: 0.85rem;
-    }
-    
-    .item-categoria {
-      font-size: 0.7rem;
-      opacity: 0.6;
-    }
-    
-    .item-monto {
-      min-width: 100px;
-      text-align: right;
-      font-weight: 500;
-      font-size: 0.9rem;
-    }
-    
-    .btn-eliminar {
-      transition: opacity 0.2s;
-      background: none;
-      border: none;
-      color: #8b3a3a;
-      font-size: 1.4rem;
-      cursor: pointer;
-      padding: 0 0.2rem;
-      opacity: 0.5;
-    }
-    
-    .btn-eliminar:hover {
-      opacity: 1;
-    }
-
-    /* Ajustes para móvil pequeño */
-    @media (max-width: 480px) {
-      .container {
-        padding: 0.8rem;
-      }
-      
-      .header {
-        flex-direction: column;
-        align-items: flex-start;
-      }
-      
-      .perfil-info {
-        width: 100%;
-        justify-content: space-between;
-      }
-      
-      .btn-modulo {
-        min-width: 100%;
-      }
-      
-      .metodo-pago-opciones {
-        flex-direction: column;
-      }
-      
-      .campo-row {
-        flex-direction: column;
-      }
-      
-      .campo-row .campo {
-        width: 100%;
-      }
-      
-      .btn-registro {
-        width: 100%;
-      }
-      
-      .saldo-valor {
-        font-size: 1.4rem;
-      }
-      
-      .item-row {
-        padding-right: 2rem;
-      }
-      
-      .btn-eliminar {
-        position: absolute;
-        right: 0.5rem;
-        top: 50%;
-        transform: translateY(-50%);
-      }
-      
-      .btn-abono-tarjeta {
-        font-size: 0.6rem;
-        padding: 0.15rem 0.4rem;
-      }
-      
-      .modal-contenido {
-        padding: 1.2rem;
-        width: 95%;
-      }
+    /* Movimiento reducido: valores cambian al instante */
+    @media (prefers-reduced-motion:reduce){
+      *,*::before,*::after{transition-duration:0ms!important;transition-delay:0ms!important;animation:none!important}
     }
   </style>
 </head>
 <body>
-  <div class="container">
-    <!-- Header con perfil -->
+  <div class="aurora" aria-hidden="true"><span class="a"></span><span class="b"></span><span class="c"></span><span class="d"></span></div>
+
+  <main class="container">
     <div class="header">
-      <h1>REGISTRO</h1>
+      <h1>Registro</h1>
       <div class="perfil-info">
-        <div class="avatar" id="avatar">👤</div>
+        <div class="avatar" id="avatar" aria-hidden="true">👤</div>
         <span class="perfil-nombre" id="nombrePerfil">Cargando...</span>
         <button class="btn-outline" onclick="window.location.href='index.html'">Cambiar</button>
       </div>
     </div>
 
-    <!-- Saldo disponible -->
     <div class="saldo-card">
-      <div class="saldo-principal">
-        <div class="saldo-info">
-          <span class="saldo-label">SALDO DISPONIBLE</span>
-          <span class="saldo-valor" id="saldoDisponible">$0</span>
-        </div>
-      </div>
+      <span class="saldo-label">Saldo disponible</span>
+      <span class="saldo-valor" id="saldoDisponible">$0</span>
       <div class="saldo-detalle">
         <div class="detalle-item">
           <div class="label">Ingresos</div>
           <div class="valor" id="totalIngresos">$0</div>
         </div>
         <div class="detalle-item">
-          <div class="label">Gastos (E/D)</div>
+          <div class="label">Gastos débito</div>
           <div class="valor" id="totalGastosDebito">$0</div>
         </div>
         <div class="detalle-item">
-          <div class="label">DIF MES</div>
+          <div class="label">Diferencia mes</div>
           <div class="valor" id="diferenciaMes">$0</div>
         </div>
-        <div class="detalle-item" style="position: relative;">
-          <div class="label" style="display: flex; align-items: center; gap: 0.5rem; justify-content: center;">
-            Gastos Tarjeta
-            <button class="btn-abono-tarjeta" onclick="mostrarModalAbono()" title="Abonar a tarjeta">💳 Abonar</button>
-          </div>
+        <div class="detalle-item">
+          <div class="label">Tarjeta <button class="btn-abono-tarjeta" onclick="mostrarModalAbono()">Abonar</button></div>
           <div class="valor tarjeta" id="totalGastosTarjeta">$0</div>
         </div>
       </div>
     </div>
 
-    <!-- Switch Ingreso/Gasto -->
     <div class="switch-container">
-      <div class="switch-label">SELECCIONA TIPO DE MOVIMIENTO</div>
-      <div class="switch-buttons">
+      <div class="switch-buttons" role="group" aria-label="Tipo de movimiento">
+        <span class="seg-pill" aria-hidden="true"></span>
         <button class="switch-btn ingreso" id="btnIngreso" onclick="cambiarTipoMovimiento('ingreso')">Ingreso</button>
         <button class="switch-btn gasto active" id="btnGasto" onclick="cambiarTipoMovimiento('gasto')">Gasto</button>
       </div>
@@ -739,11 +252,14 @@
 
     <!-- Formulario de GASTOS -->
     <div id="formGasto" class="card">
-      <h2>NUEVO GASTO</h2>
-      
+      <h2>Nuevo gasto</h2>
       <div class="campos-registro">
         <div class="campo">
-          <label>Categoría</label>
+          <label for="montoGasto">Monto</label>
+          <input type="text" id="montoGasto" placeholder="$0" inputmode="numeric" pattern="\d*" oninput="this.value = this.value.replace(/[^0-9]/g, '')">
+        </div>
+        <div class="campo">
+          <label for="categoriaGasto">Categoría</label>
           <select id="categoriaGasto" onchange="cambiarCategoriaGasto()">
             <option value="Mercado">Mercado</option>
             <option value="Servicios">Servicios</option>
@@ -758,48 +274,40 @@
             <option value="Otros">Otros</option>
           </select>
         </div>
-
         <div id="subcategoriaGastoContainer">
           <div class="campo">
-            <label>Subcategoría</label>
+            <label for="subcategoriaGasto">Subcategoría</label>
             <select id="subcategoriaGasto"></select>
           </div>
         </div>
-
         <div class="metodo-pago-container">
           <div class="metodo-pago-label">Método de pago</div>
-          <div class="metodo-pago-opciones">
-            <button class="metodo-pago-opcion debito seleccionado" id="metodoDebito" onclick="seleccionarMetodoPago('debito')">
-              Débito/Efectivo
-            </button>
-            <button class="metodo-pago-opcion credito" id="metodoCredito" onclick="seleccionarMetodoPago('credito')">
-              Crédito
-            </button>
+          <div class="metodo-pago-opciones" role="group" aria-label="Método de pago">
+            <span class="seg-pill" aria-hidden="true"></span>
+            <button class="metodo-pago-opcion debito seleccionado" id="metodoDebito" onclick="seleccionarMetodoPago('debito')">Débito / Efectivo</button>
+            <button class="metodo-pago-opcion credito" id="metodoCredito" onclick="seleccionarMetodoPago('credito')">Crédito</button>
           </div>
         </div>
-        
         <div class="campo">
-          <label>Descripción (opcional)</label>
+          <label for="descripcionGasto">Descripción (opcional)</label>
           <input type="text" id="descripcionGasto" placeholder="Ej: Compra semanal" inputmode="text">
         </div>
-        
         <div class="campo-row">
-          <div class="campo">
-            <label>Monto ($)</label>
-            <input type="text" id="montoGasto" placeholder="0" inputmode="numeric" pattern="\d*" oninput="this.value = this.value.replace(/[^0-9]/g, '')">
-          </div>
-          <button class="btn-registro gasto" onclick="registrarMovimiento('gasto')">Registrar Gasto</button>
+          <button class="btn-registro gasto" onclick="registrarMovimiento('gasto')">Registrar gasto</button>
         </div>
       </div>
     </div>
 
     <!-- Formulario de INGRESOS -->
     <div id="formIngreso" class="card" style="display: none;">
-      <h2>NUEVO INGRESO</h2>
-      
+      <h2>Nuevo ingreso</h2>
       <div class="campos-registro">
         <div class="campo">
-          <label>Tipo de ingreso</label>
+          <label for="montoIngreso">Monto</label>
+          <input type="text" id="montoIngreso" placeholder="$0" inputmode="numeric" pattern="\d*" oninput="this.value = this.value.replace(/[^0-9]/g, '')">
+        </div>
+        <div class="campo">
+          <label for="tipoIngreso">Tipo de ingreso</label>
           <select id="tipoIngreso">
             <option value="Nomina">Nómina</option>
             <option value="Prima">Prima</option>
@@ -808,46 +316,25 @@
             <option value="Otros">Otros</option>
           </select>
         </div>
-        
         <div class="campo">
-          <label>Descripción (opcional)</label>
+          <label for="descripcionIngreso">Descripción (opcional)</label>
           <input type="text" id="descripcionIngreso" placeholder="Ej: Salario mensual" inputmode="text">
         </div>
-        
         <div class="campo-row">
-          <div class="campo">
-            <label>Monto ($)</label>
-            <input type="text" id="montoIngreso" placeholder="0" inputmode="numeric" pattern="\d*" oninput="this.value = this.value.replace(/[^0-9]/g, '')">
-          </div>
-          <button class="btn-registro ingreso" onclick="registrarMovimiento('ingreso')">Registrar Ingreso</button>
+          <button class="btn-registro ingreso" onclick="registrarMovimiento('ingreso')">Registrar ingreso</button>
         </div>
       </div>
     </div>
 
-    <!-- Mensajes -->
-    <div id="mensaje" class="mensaje"></div>
+    <div id="mensaje" class="mensaje" role="status" aria-live="polite"></div>
 
-    <!-- HISTORIAL DE MOVIMIENTOS -->
-    <div class="card">
-      <h2>📋 HISTORIAL DE MOVIMIENTOS</h2>
-      <div id="historialContainer" class="historial-container">
-        <div class="empty-state">Cargando historial...</div>
-      </div>
+    <div class="seccion">Historial</div>
+    <div id="historialContainer" class="historial-container">
+      <div class="empty-state">Cargando historial...</div>
     </div>
 
-    <!-- Navegación módulos -->
-    <div class="nav-modulos">
-      <h2>MÓDULOS</h2>
-      <div class="nav-botones">
-        <button class="btn-modulo" onclick="window.location.href='presupuesto.html'">Presupuesto</button>
-        <button class="btn-modulo" onclick="window.location.href='comparar.html'">Comparar</button>
-        <button class="btn-modulo" onclick="window.location.href='checklist.html'">Checklist</button>
-      </div>
-    </div>
-
-    <!-- Espacio adicional al final -->
-    <div style="height: 1rem;"></div>
-  </div>
+    <span class="home-ind" aria-hidden="true"></span>
+  </main>
 
   <!-- Modal de abono a tarjeta -->
   <div id="modalAbono" class="modal-overlay">
@@ -919,43 +406,8 @@
       }
     };
 
-    // Aplicar colores según el perfil
-    if (coloresPorPerfil[perfil]) {
-      const colores = coloresPorPerfil[perfil];
-      
-      // Fondo del body
-      document.body.style.background = colores.fondo;
-      document.body.style.color = colores.texto;
-      
-      // Elementos con fondo de cards (todos los elementos principales)
-      const elementosConFondo = document.querySelectorAll('.card, .saldo-card, .nav-modulos, .switch-container, .campos-registro');
-      elementosConFondo.forEach(el => {
-        el.style.backgroundColor = colores.cards;
-        el.style.border = '1px solid rgba(255,255,255,0.1)';
-      });
-      
-      // Header
-      const header = document.querySelector('.header');
-      if (header) {
-        header.style.borderBottomColor = 'rgba(255,255,255,0.15)';
-      }
-      
-      // Botones outline
-      const btnOutline = document.querySelectorAll('.btn-outline, .btn-modulo, .btn-registro');
-      btnOutline.forEach(btn => {
-        btn.style.backgroundColor = 'transparent';
-        btn.style.borderColor = perfil === 'Maria' ? '#d6a58b' : '#3f5569';
-        btn.style.color = 'inherit';
-      });
-      
-      // Badges en historial
-      const style = document.createElement('style');
-      style.textContent = `
-        .badge-maria { background: #f0d8d0; color: #5a4a4a; }
-        .badge-andres { background: #2a374a; color: #d0e0f0; }
-      `;
-      document.head.appendChild(style);
-    }
+    // Tema por perfil: solo clase en <body>; colores en CSS
+    document.body.classList.add(perfil === 'Maria' ? 'perfil-maria' : 'perfil-andres');
 
     let tipoMovimientoActual = 'gasto';
     let metodoPagoActual = 'debito';
@@ -1002,13 +454,9 @@
       if (metodo === 'debito') {
         debitoOption.classList.add('seleccionado');
         creditoOption.classList.remove('seleccionado');
-        debitoOption.style.background = colores.acentoDebito;
-        creditoOption.style.background = 'transparent';
       } else {
         debitoOption.classList.remove('seleccionado');
         creditoOption.classList.add('seleccionado');
-        debitoOption.style.background = 'transparent';
-        creditoOption.style.background = colores.acentoCredito;
       }
     };
 
@@ -1026,17 +474,11 @@
         btnGasto.classList.remove('active');
         formIngreso.style.display = 'block';
         formGasto.style.display = 'none';
-        
-        btnIngreso.style.background = colores.acentoDebito;
-        btnGasto.style.background = 'transparent';
       } else {
         btnIngreso.classList.remove('active');
         btnGasto.classList.add('active');
         formIngreso.style.display = 'none';
         formGasto.style.display = 'block';
-        
-        btnIngreso.style.background = 'transparent';
-        btnGasto.style.background = colores.acentoCredito;
       }
     };
 
@@ -1315,7 +757,7 @@
           <div class="item-row">
             <div class="item-fecha">${fechaStr}</div>
             <div class="item-usuario">
-              <span class="badge ${badgeClass}" style="background: ${mov.usuario === 'Maria' ? '#f0d8d0' : '#2a374a'}; color: ${mov.usuario === 'Maria' ? '#5a4a4a' : '#d0e0f0'}">
+              <span class="badge ${badgeClass}">
                 ${mov.usuario}
               </span>
             </div>
@@ -1360,15 +802,6 @@
     window.mostrarModalAbono = function() {
       const modal = document.getElementById('modalAbono');
       modal.classList.add('active');
-      
-      // Aplicar colores del perfil al modal
-      if (coloresPorPerfil[perfil]) {
-        const colores = coloresPorPerfil[perfil];
-        const modalContenido = document.querySelector('.modal-contenido');
-        modalContenido.style.backgroundColor = perfil === 'Maria' ? '#fff9f7' : '#1f2b3a';
-        modalContenido.style.color = perfil === 'Maria' ? '#5a4a4a' : '#e8eef2';
-        modalContenido.style.border = `1px solid ${perfil === 'Maria' ? '#d6a58b' : '#3f5569'}`;
-      }
     };
 
     window.cerrarModalAbono = function() {
