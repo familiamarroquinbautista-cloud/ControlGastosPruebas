@@ -174,6 +174,11 @@
     .item-monto{grid-area:monto;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
     .monto-positivo{color:var(--pos)}
     .monto-negativo{color:var(--ink)}
+    /* Recordatorio pendiente: rojo, primero en la lista, no suma */
+    .item-row.pendiente{background:rgba(255,122,138,.09);box-shadow:inset 3px 0 0 var(--neg)}
+    .item-row.pendiente .item-fecha{color:var(--neg);font-weight:650}
+    .item-row.pendiente .item-categoria{color:#ffb0b9}
+    .monto-pendiente{color:var(--neg)}
     .btn-eliminar{grid-area:del;width:28px;height:28px;border:0;border-radius:50%;background:transparent;color:var(--ink-3);font-size:18px;line-height:1;cursor:pointer;transition:background-color .2s var(--ease),color .2s var(--ease)}
     .btn-eliminar:hover{background:rgba(255,122,138,.15);color:var(--neg)}
 
@@ -261,6 +266,7 @@
         <div class="campo">
           <label for="categoriaGasto">Categoría</label>
           <select id="categoriaGasto" onchange="cambiarCategoriaGasto()">
+            <option value="" selected>Todas</option>
             <option value="Mercado">Mercado</option>
             <option value="Servicios">Servicios</option>
             <option value="Hogar">Hogar</option>
@@ -277,7 +283,7 @@
         <div id="subcategoriaGastoContainer">
           <div class="campo">
             <label for="subcategoriaGasto">Subcategoría</label>
-            <select id="subcategoriaGasto"></select>
+            <select id="subcategoriaGasto" onchange="cambiarSubcategoriaGasto()"></select>
           </div>
         </div>
         <div class="metodo-pago-container">
@@ -361,6 +367,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
     import { getFirestore, collection, addDoc, getDocs, query, where, deleteDoc, doc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+    import { crearRecordatorios } from './recordatorios.js';
 
     const firebaseConfig = {
       apiKey: "AIzaSyDewpV6vxTMevSNzU4jCP7XYTZj_jlx4-Y",
@@ -375,6 +382,7 @@
     const db = getFirestore(app);
 
     const perfil = sessionStorage.getItem('perfil');
+    const recs = crearRecordatorios({ db, perfil, fs: { addDoc, collection, getDocs, query, where } });
     
     if (!perfil || perfil === 'Admin') {
       window.location.href = "index.html";
@@ -427,21 +435,45 @@
       'Otros': ['Otros']
     };
 
-    function actualizarSubcategoriasGasto() {
+    // Últimas subcategorías distintas usadas por el perfil: [[cat, sub], ...] (se llena en cargarHistorial)
+    let recientesGasto = [];
+
+    // Categoría vacía ("Todas") → Recientes + todas agrupadas; con categoría → solo las suyas.
+    function actualizarSubcategoriasGasto(seleccion) {
       const categoria = document.getElementById('categoriaGasto').value;
       const select = document.getElementById('subcategoriaGasto');
+      const opt = (cat, sub, texto) => Object.assign(document.createElement('option'), { value: sub, textContent: texto || sub });
+      const grupo = (label, pares) => {
+        const g = Object.assign(document.createElement('optgroup'), { label });
+        pares.forEach(([cat, sub, texto]) => { const o = opt(cat, sub, texto); o.dataset.cat = cat; g.appendChild(o); });
+        return g;
+      };
       select.innerHTML = '';
-      
-      subcategoriasGasto[categoria].forEach(sub => {
-        const option = document.createElement('option');
-        option.value = sub;
-        option.textContent = sub;
-        select.appendChild(option);
-      });
+      if (categoria) {
+        subcategoriasGasto[categoria].forEach(sub => { const o = opt(categoria, sub); o.dataset.cat = categoria; select.appendChild(o); });
+      } else {
+        const rec = recientesGasto.filter(([c, s]) => subcategoriasGasto[c]?.includes(s));
+        if (rec.length) select.appendChild(grupo('Recientes', rec.map(([c, s]) => [c, s, `${s} · ${c}`])));
+        for (const c in subcategoriasGasto) select.appendChild(grupo(c, subcategoriasGasto[c].map(s => [c, s])));
+      }
+      if (seleccion) {
+        const o = [...select.options].find(o => o.dataset.cat === seleccion[0] && o.value === seleccion[1]);
+        if (o) o.selected = true;
+      }
     }
+    const categoriaDeSub = () => document.getElementById('subcategoriaGasto').selectedOptions[0]?.dataset.cat || '';
 
     window.cambiarCategoriaGasto = function() {
       actualizarSubcategoriasGasto();
+    };
+
+    // Con "Todas", elegir subcategoría fija su categoría (y la lista se reduce a esa categoría).
+    window.cambiarSubcategoriaGasto = function() {
+      const cat = document.getElementById('categoriaGasto');
+      if (cat.value) return;
+      const sel = [categoriaDeSub(), document.getElementById('subcategoriaGasto').value];
+      cat.value = sel[0];
+      actualizarSubcategoriasGasto(sel);
     };
 
     window.seleccionarMetodoPago = function(metodo) {
@@ -491,7 +523,7 @@
     };
 
     async function registrarGasto() {
-      const categoria = document.getElementById('categoriaGasto').value;
+      const categoria = document.getElementById('categoriaGasto').value || categoriaDeSub();
       const subcategoria = document.getElementById('subcategoriaGasto').value;
       const descripcion = document.getElementById('descripcionGasto').value.trim();
       const monto = parseFloat(document.getElementById('montoGasto').value);
@@ -516,7 +548,9 @@
         });
         
         const metodoTexto = metodoPagoActual === 'debito' ? 'Débito/Efectivo' : 'Crédito';
-        mostrarMensaje(`Gasto registrado: $${monto} en ${categoria} - ${subcategoria} (${metodoTexto})`, "exito");
+        // Si había un recordatorio pendiente de este pago, queda pagado (mensual → pasa al mes siguiente)
+        const pagado = await recs.marcarSiCoincide(`${subcategoria} ${descripcion}`).catch(() => null);
+        mostrarMensaje(`Gasto registrado: $${monto} en ${categoria} - ${subcategoria} (${metodoTexto})${pagado ? ' · ' + pagado : ''}`, "exito");
         
         document.getElementById('descripcionGasto').value = '';
         document.getElementById('montoGasto').value = '';
@@ -683,7 +717,19 @@
           where("año", "==", añoActual)
         );
         const gastosSnap = await getDocs(gastosQuery);
-        
+
+        // Recientes: últimas 5 subcategorías distintas (sin abonos a tarjeta)
+        const vistos = new Set();
+        recientesGasto = gastosSnap.docs.map(d => d.data())
+          .filter(g => g.subcategoria && !g.tipoAbono)
+          .sort((a, b) => (b.fecha?.toMillis?.() || 0) - (a.fecha?.toMillis?.() || 0))
+          .map(g => [g.categoria, g.subcategoria])
+          .filter(([c, s]) => !vistos.has(c + '|' + s) && vistos.add(c + '|' + s))
+          .slice(0, 5);
+        if (!document.getElementById('categoriaGasto').value) {
+          actualizarSubcategoriasGasto([categoriaDeSub(), document.getElementById('subcategoriaGasto').value]);
+        }
+
         let movimientos = [];
         
         ingresosSnap.forEach(doc => {
@@ -715,12 +761,38 @@
         
         movimientos.sort((a, b) => b.fecha - a.fecha);
         
-        mostrarHistorial(movimientos);
+        // Recordatorios pendientes primero (no suman: solo se muestran)
+        mostrarHistorial([...await cargarPendientes(), ...movimientos]);
         
       } catch (error) {
         console.error("Error al cargar historial:", error);
         document.getElementById('historialContainer').innerHTML = 
           '<div class="empty-state">Error al cargar historial</div>';
+      }
+    }
+
+    // Recordatorios sin pagar (vencidos + próximos 30 días), del más cercano al más lejano.
+    const MESES_CORTO = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+    async function cargarPendientes() {
+      try {
+        const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+        const lim = new Date(hoy.getTime() + 30 * 864e5);
+        const snap = await getDocs(query(collection(db, 'recordatorios'), where('pagado', '==', false)));
+        return snap.docs.map(d => ({ id: d.id, ...d.data() }))
+          .map(r => { const [a, m, dd] = String(r.fecha).split('-').map(Number); return { ...r, f: new Date(a, m - 1, dd) }; })
+          .filter(r => !isNaN(r.f) && r.f <= lim)
+          .sort((a, b) => a.f - b.f)
+          .map(r => {
+            const n = Math.round((r.f - hoy) / 864e5);
+            return {
+              id: r.id, tipo: 'recordatorio', fecha: r.f, descripcion: r.titulo || 'Pago', monto: r.monto || 0, usuario: r.usuario,
+              cuando: n < 0 ? `Vencido hace ${-n} ${n === -1 ? 'día' : 'días'}` : n === 0 ? 'Vence hoy' : n === 1 ? 'Vence mañana' : `Vence ${r.f.getDate()} ${MESES_CORTO[r.f.getMonth()]}`,
+              categoria: `Recordatorio${r.mensual ? ' · cada mes' : ''}`
+            };
+          });
+      } catch (e) {
+        console.error('Error al cargar recordatorios:', e);
+        return [];
       }
     }
 
@@ -736,15 +808,17 @@
       const colores = coloresPorPerfil[perfil] || coloresPorPerfil['Andres'];
       
       movimientos.forEach(mov => {
-        const fechaStr = mov.fecha.toLocaleDateString('es-ES', {
+        const pend = mov.tipo === 'recordatorio';
+        const fechaStr = pend ? mov.cuando : mov.fecha.toLocaleDateString('es-ES', {
           day: '2-digit',
           month: '2-digit',
           hour: '2-digit',
           minute: '2-digit'
         });
-        
-        const montoClass = mov.tipo === 'ingreso' ? 'monto-positivo' : 'monto-negativo';
-        const signo = mov.tipo === 'ingreso' ? '+' : '-';
+
+        const montoClass = pend ? 'monto-pendiente' : mov.tipo === 'ingreso' ? 'monto-positivo' : 'monto-negativo';
+        const signo = mov.tipo === 'ingreso' ? '+' : pend ? '' : '-';
+        const montoStr = pend && !mov.monto ? 'Pendiente' : `${signo}$${mov.monto}`;
         const badgeClass = mov.usuario === 'Maria' ? 'badge-maria' : 'badge-andres';
         
         // Personalizar visualización para abonos
@@ -754,7 +828,7 @@
         }
         
         html += `
-          <div class="item-row">
+          <div class="item-row${pend ? ' pendiente' : ''}">
             <div class="item-fecha">${fechaStr}</div>
             <div class="item-usuario">
               <span class="badge ${badgeClass}">
@@ -766,9 +840,9 @@
               <div class="item-categoria">${categoriaDisplay}</div>
             </div>
             <div class="item-monto ${montoClass}">
-              ${signo}$${mov.monto}
+              ${montoStr}
             </div>
-            <button class="btn-eliminar" onclick="eliminarMovimiento('${mov.id}', '${mov.tipo}')" title="Eliminar movimiento">×</button>
+            <button class="btn-eliminar" onclick="eliminarMovimiento('${mov.id}', '${mov.tipo}')" title="${pend ? 'Eliminar recordatorio' : 'Eliminar movimiento'}">×</button>
           </div>
         `;
       });
@@ -782,7 +856,7 @@
       }
 
       try {
-        const collectionName = tipo === 'ingreso' ? 'ingresos' : 'gastos';
+        const collectionName = tipo === 'recordatorio' ? 'recordatorios' : tipo === 'ingreso' ? 'ingresos' : 'gastos';
         await deleteDoc(doc(db, collectionName, id));
         
         mostrarMensaje("Movimiento eliminado correctamente", "exito");

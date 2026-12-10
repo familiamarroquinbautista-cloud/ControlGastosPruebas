@@ -77,9 +77,9 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
     if (p.pregunta) { const r = PEND.test(t) ? await recs.listar() : await consultas.responder(txt); aviso(r, 'info', 10000); return hablar(r); }
     const rc = parseRecordatorio(txt);
     if (rc?.falta && !p.ok) return aviso('¿Para qué fecha? Ej: "recuérdame pagar la hipoteca el 27 de noviembre"', 'error', 7000);
-    if (rc && !rc.falta) return aviso(await recs.crear(rc), 'exito', 6000);
-    if (p.ok) { const [, m] = await Promise.all([guardar(p, txt), recs.marcarSiCoincide(txt).catch(() => null)]); if (m) aviso(m, 'exito', 5000); return; }
-    if (/\b(pague|pagado|pagada|ya se pago)\b/.test(t)) { const m = await recs.marcarSiCoincide(txt); if (m) return aviso(m, 'exito', 5000); }
+    if (rc && !rc.falta) { const m = await recs.crear(rc); refrescar(); return aviso(m, 'exito', 6000); } // aparece en el historial (rojo)
+    if (p.ok) { const [, m] = await Promise.all([guardar(p, txt), recs.marcarSiCoincide(txt).catch(() => null)]); if (m) { refrescar(); aviso(m, 'exito', 5000); } return; }
+    if (/\b(pague|pagado|pagada|ya se pago)\b/.test(t)) { const m = await recs.marcarSiCoincide(txt); if (m) { refrescar(); return aviso(m, 'exito', 5000); } }
     aviso(txt ? `No entendí "${txt}". Ej: "almuerzo 25 mil"` : 'No te escuché. Toca y habla.', 'error', 6000);
   }
 

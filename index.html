@@ -273,7 +273,6 @@ body{
 .main-content.visible .a2{animation:entra .5s ease-out .38s forwards}
 .main-content.visible .a3{animation:entra .4s ease-out .52s forwards}
 @keyframes entra{to{opacity:1;transform:none}}
-@media (prefers-reduced-motion:reduce){.a1,.a2,.a3,.fan .card{animation-duration:.01s!important}}
 </style>
 </head>
 
@@ -435,7 +434,8 @@ document.addEventListener('DOMContentLoaded', function(){
   // entrada del usuario: rueda / swipe suman progreso, puntero = parallax
   let raw = 0, prog = 0, px = 0, py = 0, tx = 0, ty = 0, last = performance.now();
   // movimiento reducido: túnel congelado a mitad de recorrido y salida automática
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Siempre animado: en PCs con "efectos de animación" apagados el splash quedaba estático (R4). Es corto y se salta con un toque.
+  const reduced = false;
   if (reduced) { raw = prog = .4; setTimeout(finish, 1800); }
   splash.addEventListener('wheel', e => { e.preventDefault(); if (!reduced) raw = clamp(raw + e.deltaY * .0008); }, {passive:false});
   let touchY = null;

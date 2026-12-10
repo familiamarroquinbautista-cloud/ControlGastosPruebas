@@ -77,7 +77,7 @@ export function crearRecordatorios({ db, perfil, fs: { addDoc, collection, getDo
     // Marca pagado el recordatorio cuyo título aparezca en la frase (mensual → pasa al mes siguiente).
     async marcarSiCoincide(texto) {
       const t = norm(texto), lim = iso(new Date(hoy0().getTime() + 15 * 864e5));
-      const r = (await pendientes()).find(r => r.fecha <= lim && norm(r.titulo).split(' ').filter(w => w.length > 2).some(w => new RegExp(`\\b${w}`).test(t)));
+      const r = (await pendientes()).find(r => r.fecha <= lim && norm(r.titulo).split(' ').filter(w => w.length > 2).some(w => new RegExp(`\\b${w}(?:s|es)?\\b`).test(t))); // palabra completa: "gas" no coincide con "gasolina"
       if (!r) return null;
       await updateDoc(doc(db, 'recordatorios', r.id), r.mensual ? { fecha: siguienteMes(r.fecha, r.dia) } : { pagado: true }); cache = null;
       return `✔️ ${r.titulo} marcado como pagado${r.mensual ? '; próximo ' + cuando(siguienteMes(r.fecha, r.dia)) : ''}.`;
