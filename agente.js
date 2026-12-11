@@ -64,11 +64,13 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
   // Aviso en pantalla + lo dice en voz alta
   const decir = (t, tipo, ms, cola) => { aviso(t, tipo, ms); hablar(t, cola); };
 
-  // iPhone (app de acceso directo): el dictado web de Apple solo funciona UNA vez por apertura de la app (recargar no lo libera).
-  // 1.er uso: un toque. Siguientes: se abre el teclado y se dicta con su 🎤 (mismo dictado de Apple, no se bloquea).
+  // iPhone (app de acceso directo): tras el 1.er dictado, la voz del agente deja la sesión de audio de iOS en "solo reproducir"
+  // y el dictado ya no oye (recargar no lo arregla; cerrar la app sí). Mantener el micrófono abierto tras el 1.er uso
+  // obliga a iOS a dejarla en "grabar y reproducir". Se libera al salir de la app.
   const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const srGastado = () => IOS && sessionStorage.getItem('srUsado') === '1';
-  const gastarSR = () => IOS && sessionStorage.setItem('srUsado', '1');
+  let micAbierto = null;
+  const sostenerMic = () => { if (IOS && !micAbierto) micAbierto = navigator.mediaDevices?.getUserMedia({ audio: true }).catch(() => (micAbierto = null)); };
+  const soltarMic = () => { micAbierto?.then(st => st?.getTracks?.().forEach(t => t.stop())); micAbierto = null; };
   const previo = sessionStorage.getItem('avisoVoz');
   if (previo) { sessionStorage.removeItem('avisoVoz'); aviso(...JSON.parse(previo)); }
 
@@ -117,7 +119,7 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
   // Al volver a la app (iPhone/Android): recarga completa de la página.
   let oculta = 0;
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { oculta = Date.now(); if (ses) { ses.descartar = true; detener(); } return; }
+    if (document.hidden) { oculta = Date.now(); if (ses) { ses.descartar = true; detener(); } soltarMic(); return; }
     if (Date.now() - oculta > 1000) location.reload(); // volver a la app (minimizada) = recarga completa
   });
   window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); }); // restaurada desde caché
@@ -168,10 +170,10 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
   const libre = () => { clearTimeout(tFin); estado = 'idle'; ses = null; mic.classList.remove('on'); if (enCola) { enCola = false; empezar(); } };
   function nuevo() {
     const x = new SR(); x.lang = 'es-CO'; x.interimResults = true; x.maxAlternatives = 1; x.continuous = false;
-    x.onaudiostart = () => { gastarSR(); if (x === r && ses) ses.oye = true; };
+    x.onaudiostart = () => { if (x === r && ses) ses.oye = true; };
     x.onresult = e => { if (x === r && ses) ses.resultado(e); };
     x.onerror = e => { if (x !== r || !ses) return; if (!['no-speech', 'aborted'].includes(e.error)) { ses.descartar = true; aviso('Micrófono: ' + e.error, 'error', 5000); } };
-    x.onend = () => { if (x !== r) return; ses?.finalizar(); libre(); };
+    x.onend = () => { sostenerMic(); if (x !== r) return; ses?.finalizar(); libre(); };
     return x;
   }
   function detener() {
@@ -203,37 +205,12 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
     s.wa = setTimeout(() => {
       if (s.oye || s.hecho || ses !== s) return;
       s.descartar = true; s.finalizar(); try { r.abort(); } catch {} r = null; libre();
-      if (IOS) { gastarSR(); return aviso('Toca de nuevo y dicta con el 🎤 del teclado.', 'info', 6000); }
       if (!esReintento) empezar(true); else aviso('El micrófono no responde. Toca de nuevo.', 'error', 5000);
     }, 4000);
     estado = 'listening'; mic.classList.add('on'); aviso('🎧 Te escucho…', 'info', 0);
     try { r.start(); } catch { try { r = nuevo(); r.start(); } catch { s.descartar = true; s.finalizar(); r = null; libre(); aviso('Micrófono ocupado, toca de nuevo.', 'error', 4000); } }
   }
-  // Barra de texto para el dictado del teclado (iPhone tras el primer uso). Procesa sola al dejar de hablar.
-  const barra = document.createElement('form');
-  barra.style.cssText = 'position:fixed;left:12px;right:112px;bottom:28px;z-index:9999;display:none';
-  barra.innerHTML = '<input type="text" enterkeyhint="send" autocomplete="off" placeholder="Toca 🎤 del teclado y habla…" style="width:100%;box-sizing:border-box;padding:14px 16px;border-radius:14px;border:1px solid #9aa3ad88;font-size:16px;background:#fff;color:#1a1f3a;box-shadow:0 4px 14px #0003">';
-  document.body.append(barra);
-  const inp = barra.querySelector('input');
-  let tTec;
-  const cerrarBarra = () => { clearTimeout(tTec); inp.value = ''; inp.blur(); barra.style.display = 'none'; mic.classList.remove('on'); };
-  const enviar = () => { const v = inp.value.trim(); cerrarBarra(); if (v) procesar(v).catch(e => aviso('❌ ' + (e?.code || e?.message), 'error', 6000)); };
-  barra.onsubmit = e => { e.preventDefault(); enviar(); };
-  inp.addEventListener('input', () => {
-    clearTimeout(tTec); const v = inp.value.trim(); if (!v) return;
-    aviso('🎧 ' + v, 'info', 0);
-    const p = parse(v, cats), listo = p.ok && p.monto >= 1000 && !TRIGGER.test(norm(v));
-    tTec = setTimeout(enviar, listo ? 1300 : 2300); // pausa al hablar = fin de la frase
-  });
-  inp.addEventListener('blur', () => setTimeout(() => { if (!inp.value.trim() && barra.style.display !== 'none') cerrarBarra(); }, 300));
-  function teclado() {
-    if (barra.style.display !== 'none') return inp.value.trim() ? enviar() : cerrarBarra();
-    barra.style.display = 'block'; mic.classList.add('on'); inp.focus(); // focus dentro del toque abre el teclado
-    aviso('Toca 🎤 en el teclado y habla', 'info', 0);
-  }
-
   mic.onclick = () => {
-    if (srGastado() || (IOS && !SR)) { if ('speechSynthesis' in window) speechSynthesis.cancel(); activarVoz(); return teclado(); }
     if (!SR) return aviso('Este navegador no tiene dictado. Usa Chrome, Edge o Safari.', 'error', 6000);
     if (estado === 'listening') return detener(); // tocar mientras escucha: detener y procesar
     if ('speechSynthesis' in window) speechSynthesis.cancel(); // la voz de una respuesta ocupa el audio
