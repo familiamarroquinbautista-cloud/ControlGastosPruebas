@@ -2,7 +2,7 @@
 import { parse, norm, monto as montoDe, sugerir } from './parser.js?v=12'; // ?v= evita mezclar versiones en caché al publicar
 import { crearConsultas } from './consultas.js';
 import { parseRecordatorio, crearRecordatorios, TRIGGER } from './recordatorios.js?v=13';
-import { crearGrabadora, cargarModelo, motor } from './voz-local.js?v=14';
+import { crearGrabadora, cargarModelo, motor, progresoCarga } from './voz-local.js?v=15';
 
 export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) {
   const { addDoc, collection, deleteDoc, doc } = fs;
@@ -221,7 +221,10 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
       alEstado: e => {
         mic.classList.toggle('on', e === 'escuchando');
         if (e === 'escuchando') aviso(`🎧 Te escucho… (v20 · ${motor})`, 'info', 0);
-        if (e === 'procesando') aviso('⏳ Procesando…', 'info', 0);
+        if (e === 'procesando') {
+          aviso('⏳ Procesando…', 'info', 0);
+          const t = setInterval(() => { const p = progresoCarga(); if (p === null) return clearInterval(t); aviso(p < 100 ? `⬇️ Descargando voz ${p}% (solo la primera vez)` : '⚙️ Preparando voz…', 'info', 0); }, 500);
+        }
       },
       alTexto: txt => { if (txt) aviso('🎧 ' + txt, 'info', 0); procesar(txt).catch(e => aviso('❌ ' + (e?.code || e?.message), 'error', 6000)); },
       alError: e => aviso('Voz: ' + (e?.message || e), 'error', 7000)

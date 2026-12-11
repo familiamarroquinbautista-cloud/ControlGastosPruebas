@@ -7,11 +7,15 @@ const OPC = { language: 'spanish', task: 'transcribe', max_new_tokens: 48 }; // 
 // Motor: WebGPU (iOS 26+/Safari 26: gráfica del teléfono, varias veces más rápido y codificador sin comprimir = más preciso)
 // o, si no hay, WASM en CPU con whisper-base q8 (76 MB). Descarga única; luego queda en caché.
 export let motor = '…';
+// Progreso de descarga (0-100) para mostrarlo; null = modelo listo.
+const arch = {}; let listo = false;
+export const progresoCarga = () => { if (listo) return null; const v = Object.values(arch), t = v.reduce((a, f) => a + f.total, 0); return t ? Math.floor(v.reduce((a, f) => a + f.loaded, 0) * 100 / t) : 0; };
+const prog = e => { if (e.status === 'progress' && e.total) arch[e.file] = { loaded: e.loaded, total: e.total }; };
 const hayGPU = async () => { try { return !!(navigator.gpu && await navigator.gpu.requestAdapter()); } catch { return false; } };
 export function cargarModelo(progreso) {
   return asrP ??= import(TJS).then(async ({ pipeline, env }) => {
     env.allowLocalModels = false;
-    const crear = (device, dtype) => pipeline('automatic-speech-recognition', 'onnx-community/whisper-base', { device, dtype, progress_callback: progreso });
+    const crear = (device, dtype) => pipeline('automatic-speech-recognition', 'onnx-community/whisper-base', { device, dtype, progress_callback: e => { prog(e); progreso?.(e); } });
     let asr;
     if (await hayGPU()) {
       try { asr = await crear('webgpu', { encoder_model: 'fp32', decoder_model_merged: 'q4' }); motor = 'GPU'; }
@@ -19,6 +23,7 @@ export function cargarModelo(progreso) {
     }
     if (!asr) { asr = await crear('wasm', 'q8'); motor = 'CPU'; }
     await asr(new Float32Array(16000), OPC).catch(() => {}); // calentamiento: la 1.ª inferencia es la lenta
+    listo = true;
     return asr;
   }).catch(e => { asrP = null; throw e; });
 }
