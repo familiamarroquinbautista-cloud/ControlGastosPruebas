@@ -37,7 +37,15 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
     clearTimeout(aviso.h); if (ms) aviso.h = setTimeout(() => (tst.style.display = 'none'), ms);
   };
   // Habla y resuelve al terminar (máx. 15 s). cola=true: espera a que termine lo anterior en vez de cortarlo.
-  const vozEs = () => { const v = speechSynthesis.getVoices(); return ['es-CO', 'es-MX', 'es-US', 'es-419', 'es-ES'].map(l => v.find(x => x.lang.replace('_', '-') === l)).find(Boolean) || v.find(x => /^es/i.test(x.lang)); };
+  // Mejor voz en español instalada: prioriza las naturales/neuronales/mejoradas (Edge "Online (Natural)", iPhone "Premium/Mejorada",
+  // Google) y evita las robóticas (Eloquence/compactas y voces de novedad de Apple). Latina > España.
+  const ROBOT = /compact|eloquence|espeak|eddy|flo\b|grandma|grandpa|reed|rocko|sandy|shelley|abuel|jacques/i;
+  const puntaje = x => (/natural|neural|premium|enhanced|mejorad|siri/i.test(x.name) ? 20 : 0) + (/google/i.test(x.name) ? 8 : 0)
+    + (/online/i.test(x.name) ? 6 : 0) + (/^es[-_](co|mx|us|419)/i.test(x.lang) ? 4 : /^es[-_]es/i.test(x.lang) ? 1 : 0)
+    + (/paulina|m[oó]nica|dalia|salome|gonzalo|jorge|helena|sabina|juan|diego/i.test(x.name) ? 3 : 0) - (ROBOT.test(x.name) ? 50 : 0);
+  let vozCache = null;
+  const vozEs = () => vozCache ||= speechSynthesis.getVoices().filter(x => /^es/i.test(x.lang)).sort((a, b) => puntaje(b) - puntaje(a))[0] || null;
+  if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { vozCache = null; }; // las voces cargan tarde
   const hablar = (t, cola = false) => new Promise(ok => {
     if (!('speechSynthesis' in window) || !t) return ok(); if (!cola) speechSynthesis.cancel();
     const limpio = t.replace(/[\p{Extended_Pictographic}️]/gu, '').replace(/·/g, ',').replace(/-?\$([\d.]+)/g, '$1 pesos').trim();
