@@ -2,7 +2,7 @@
 import { parse, norm, monto as montoDe, sugerir } from './parser.js?v=12'; // ?v= evita mezclar versiones en caché al publicar
 import { crearConsultas } from './consultas.js';
 import { parseRecordatorio, crearRecordatorios, TRIGGER } from './recordatorios.js?v=13';
-import { crearGrabadora, cargarModelo } from './voz-local.js';
+import { crearGrabadora, cargarModelo, motor } from './voz-local.js?v=14';
 
 export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) {
   const { addDoc, collection, deleteDoc, doc } = fs;
@@ -220,7 +220,7 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
     grab = crearGrabadora({
       alEstado: e => {
         mic.classList.toggle('on', e === 'escuchando');
-        if (e === 'escuchando') aviso('🎧 Te escucho… (v19)', 'info', 0);
+        if (e === 'escuchando') aviso(`🎧 Te escucho… (v20 · ${motor})`, 'info', 0);
         if (e === 'procesando') aviso('⏳ Procesando…', 'info', 0);
       },
       alTexto: txt => { if (txt) aviso('🎧 ' + txt, 'info', 0); procesar(txt).catch(e => aviso('❌ ' + (e?.code || e?.message), 'error', 6000)); },

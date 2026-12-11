@@ -4,11 +4,20 @@ const TJS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3';
 let asrP = null;
 const OPC = { language: 'spanish', task: 'transcribe', max_new_tokens: 48 }; // frases cortas: decodificación acotada
 
-// whisper-base cuantizado (76 MB, una sola descarga; luego queda en caché). Probado: "Gasolina 30.000 en primax." exacto.
+// Motor: WebGPU (iOS 26+/Safari 26: gráfica del teléfono, varias veces más rápido y codificador sin comprimir = más preciso)
+// o, si no hay, WASM en CPU con whisper-base q8 (76 MB). Descarga única; luego queda en caché.
+export let motor = '…';
+const hayGPU = async () => { try { return !!(navigator.gpu && await navigator.gpu.requestAdapter()); } catch { return false; } };
 export function cargarModelo(progreso) {
   return asrP ??= import(TJS).then(async ({ pipeline, env }) => {
     env.allowLocalModels = false;
-    const asr = await pipeline('automatic-speech-recognition', 'onnx-community/whisper-base', { device: 'wasm', dtype: 'q8', progress_callback: progreso });
+    const crear = (device, dtype) => pipeline('automatic-speech-recognition', 'onnx-community/whisper-base', { device, dtype, progress_callback: progreso });
+    let asr;
+    if (await hayGPU()) {
+      try { asr = await crear('webgpu', { encoder_model: 'fp32', decoder_model_merged: 'q4' }); motor = 'GPU'; }
+      catch { asr = null; } // GPU no compatible → CPU
+    }
+    if (!asr) { asr = await crear('wasm', 'q8'); motor = 'CPU'; }
     await asr(new Float32Array(16000), OPC).catch(() => {}); // calentamiento: la 1.ª inferencia es la lenta
     return asr;
   }).catch(e => { asrP = null; throw e; });
@@ -36,13 +45,16 @@ export function crearGrabadora({ alEstado, alTexto, alError }) {
     proc = ctx.createScriptProcessor(4096, 1, 1);
     chunks = []; activo = true; alEstado('escuchando');
     const t0 = performance.now(); let habla = false, ultimaVoz = 0, voz = 0; // voz = ms acumulados hablando
+    let ruido = 0.006; // piso de ruido del ambiente (se adapta mientras no se habla)
     proc.onaudioprocess = e => {
       if (!activo) return;
       const d = e.inputBuffer.getChannelData(0); chunks.push(new Float32Array(d));
       let s = 0; for (let i = 0; i < d.length; i++) s += d[i] * d[i];
       const rms = Math.sqrt(s / d.length), ahora = performance.now();
-      if (rms > 0.02) { if (habla) voz += ahora - ultimaVoz < 300 ? ahora - ultimaVoz : 0; habla = true; ultimaVoz = ahora; }
-      if (habla && ahora - ultimaVoz > (voz < 600 ? 1400 : 700)) detener(); // solo "dime…" suelto espera más; si no, 0,7 s
+      const umbral = Math.max(0.012, ruido * 3); // voz = 3× el ruido (el micrófono del iPhone es más bajo que 0,02)
+      if (rms > umbral) { if (habla) voz += ahora - ultimaVoz < 300 ? ahora - ultimaVoz : 0; habla = true; ultimaVoz = ahora; }
+      else if (!habla) ruido = ruido * 0.9 + rms * 0.1;
+      if (habla && ahora - ultimaVoz > (voz < 600 ? 1500 : 1000)) detener(); // 1 s de silencio: no corta pausas como "almuerzo… 25 mil"
       else if (!habla && ahora - t0 > 6000) detener(true);       // no habló
       else if (ahora - t0 > 15000) detener();                    // máximo 15 s
     };
