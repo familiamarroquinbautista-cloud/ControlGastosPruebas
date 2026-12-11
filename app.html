@@ -514,13 +514,27 @@
       }
     };
 
+    let enviando = false; // evita doble registro (doble clic o Enter repetido)
     window.registrarMovimiento = async function(tipo) {
-      if (tipo === 'gasto') {
-        await registrarGasto();
-      } else {
-        await registrarIngreso();
+      if (enviando) return;
+      enviando = true;
+      try {
+        if (tipo === 'gasto') {
+          await registrarGasto();
+        } else {
+          await registrarIngreso();
+        }
+      } finally {
+        enviando = false;
       }
     };
+
+    // PC: Enter en un campo del formulario registra el movimiento visible (o el abono si el modal está abierto)
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' || e.isComposing || e.target.tagName !== 'INPUT') return;
+      if (e.target.closest('#modalAbono')) { e.preventDefault(); return window.registrarAbonoTarjeta(); }
+      if (e.target.closest('#formGasto, #formIngreso')) { e.preventDefault(); window.registrarMovimiento(tipoMovimientoActual); }
+    });
 
     async function registrarGasto() {
       const categoria = document.getElementById('categoriaGasto').value || categoriaDeSub();
