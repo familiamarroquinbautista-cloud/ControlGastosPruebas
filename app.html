@@ -432,10 +432,12 @@
 
     // Últimas subcategorías distintas usadas por el perfil: [[cat, sub], ...] (se llena en cargarHistorial)
     let recientesGasto = [];
+    // true = la categoría se llenó sola al elegir subcategoría → la lista sigue completa
+    let catAuto = false;
 
     // Categoría vacía ("Todas") → Recientes + todas agrupadas; con categoría → solo las suyas.
     function actualizarSubcategoriasGasto(seleccion) {
-      const categoria = document.getElementById('categoriaGasto').value;
+      const categoria = catAuto ? '' : document.getElementById('categoriaGasto').value;
       const select = document.getElementById('subcategoriaGasto');
       const opt = (cat, sub, texto) => Object.assign(document.createElement('option'), { value: sub, textContent: texto || sub });
       const grupo = (label, pares) => {
@@ -458,17 +460,18 @@
     }
     const categoriaDeSub = () => document.getElementById('subcategoriaGasto').selectedOptions[0]?.dataset.cat || '';
 
+    // Elegir categoría a mano sí filtra la lista.
     window.cambiarCategoriaGasto = function() {
+      catAuto = false;
       actualizarSubcategoriasGasto();
     };
 
-    // Con "Todas", elegir subcategoría fija su categoría (y la lista se reduce a esa categoría).
+    // Con "Todas" (o categoría auto-llenada), elegir subcategoría llena la categoría sin reducir la lista.
     window.cambiarSubcategoriaGasto = function() {
       const cat = document.getElementById('categoriaGasto');
-      if (cat.value) return;
-      const sel = [categoriaDeSub(), document.getElementById('subcategoriaGasto').value];
-      cat.value = sel[0];
-      actualizarSubcategoriasGasto(sel);
+      if (cat.value && !catAuto) return;
+      cat.value = categoriaDeSub();
+      catAuto = true;
     };
 
     window.seleccionarMetodoPago = function(metodo) {
@@ -721,7 +724,7 @@
           .map(g => [g.categoria, g.subcategoria])
           .filter(([c, s]) => !vistos.has(c + '|' + s) && vistos.add(c + '|' + s))
           .slice(0, 5);
-        if (!document.getElementById('categoriaGasto').value) {
+        if (catAuto || !document.getElementById('categoriaGasto').value) {
           actualizarSubcategoriasGasto([categoriaDeSub(), document.getElementById('subcategoriaGasto').value]);
         }
 
