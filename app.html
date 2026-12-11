@@ -432,6 +432,8 @@
 
     // Últimas subcategorías distintas usadas por el perfil: [[cat, sub], ...] (se llena en cargarHistorial)
     let recientesGasto = [];
+    // Registros viejos guardados sin descripción → se muestran como "Categoría - Subcategoría"
+    const sinDesc = d => !d || !String(d).trim() || d === 'Sin descripción';
     // true = la categoría se llenó sola al elegir subcategoría → la lista sigue completa
     let catAuto = false;
 
@@ -536,7 +538,7 @@
           usuario: perfil,
           categoria: categoria,
           subcategoria: subcategoria,
-          descripcion: descripcion || "Sin descripción",
+          descripcion: descripcion || `${categoria} - ${subcategoria}`,
           monto: monto,
           metodoPago: metodoPagoActual,
           fecha: new Date(),
@@ -578,7 +580,7 @@
         await addDoc(collection(db, "ingresos"), { 
           usuario: perfil,
           tipoIngreso: tipo,
-          descripcion: descripcion || "Sin descripción",
+          descripcion: descripcion || `Ingreso - ${document.getElementById('tipoIngreso').selectedOptions[0]?.text || tipo}`,
           monto: monto,
           fecha: new Date(),
           mes: new Date().getMonth() + 1,
@@ -736,7 +738,7 @@
             id: doc.id,
             tipo: 'ingreso',
             fecha: data.fecha?.toDate ? data.fecha.toDate() : new Date(),
-            descripcion: data.descripcion || data.tipoIngreso,
+            descripcion: sinDesc(data.descripcion) ? `Ingreso - ${[...document.getElementById('tipoIngreso').options].find(o => o.value === data.tipoIngreso)?.text || data.tipoIngreso}` : data.descripcion,
             categoria: data.tipoIngreso,
             monto: data.monto,
             usuario: data.usuario
@@ -749,7 +751,7 @@
             id: doc.id,
             tipo: 'gasto',
             fecha: data.fecha?.toDate ? data.fecha.toDate() : new Date(),
-            descripcion: data.descripcion || `${data.categoria} - ${data.subcategoria}`,
+            descripcion: sinDesc(data.descripcion) ? `${data.categoria} - ${data.subcategoria}` : data.descripcion,
             categoria: `${data.categoria} (${data.metodoPago === 'credito' ? 'Crédito' : 'Débito'})`,
             monto: data.monto,
             usuario: data.usuario,
