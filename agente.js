@@ -1,11 +1,15 @@
 // Registro por voz: dictado del navegador + intérprete local. Sin servicios pagos ($0).
 import { parse, norm, monto as montoDe, sugerir } from './parser.js?v=12'; // ?v= evita mezclar versiones en caché al publicar
 import { crearConsultas } from './consultas.js';
-import { parseRecordatorio, crearRecordatorios, TRIGGER } from './recordatorios.js';
+import { parseRecordatorio, crearRecordatorios, TRIGGER } from './recordatorios.js?v=13';
 import { crearGrabadora, cargarModelo } from './voz-local.js';
 
 export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) {
-  const { addDoc, collection } = fs;
+  const { addDoc, collection, deleteDoc, doc } = fs;
+  // Último registro hecho por voz (para "eliminar anterior"). En localStorage: sobrevive a la recarga del iPhone.
+  const ULT = 'ultimoRegistroVoz:' + perfil;
+  const guardarUltimo = u => { try { localStorage.setItem(ULT, JSON.stringify(u)); } catch {} };
+  const leerUltimo = () => { try { return JSON.parse(localStorage.getItem(ULT)); } catch { return null; } };
   const COP = v => '$' + Math.round(v || 0).toLocaleString('es-CO');
 
   // Orbe: capa base + núcleo recortado que se mueve; al escuchar crece y cicla colores.
@@ -75,7 +79,11 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
     aviso(`✅ ${ing ? 'Ingreso' : 'Gasto'} registrado: ${COP(p.monto)} · ${ing ? p.subcategoria : p.categoria + ' - ' + p.subcategoria}`);
     hablar(ing ? `Listo, ingreso de ${COP(p.monto)} por ${p.subcategoria}.`
       : `Listo, gasto de ${COP(p.monto)} en ${p.categoria}, ${p.subcategoria}${p.metodo === 'credito' ? ', a crédito' : ''}.`);
-    return addDoc(collection(db, ing ? 'ingresos' : 'gastos'), datos).then(() => { consultas.limpiar(); refrescar(); })
+    const col = ing ? 'ingresos' : 'gastos';
+    return addDoc(collection(db, col), datos).then(ref => {
+      guardarUltimo({ col, id: ref.id, txt: `${ing ? 'ingreso' : 'gasto'} de ${COP(p.monto)} (${ing ? p.subcategoria : p.categoria + ' - ' + p.subcategoria})` });
+      consultas.limpiar(); refrescar();
+    })
       .catch(e => { decir('❌ No se guardó: ' + (e?.code || e?.message), 'error', 8000); mostrarMensaje('No se guardó el registro', 'error'); });
   }
   // Abono a la tarjeta de crédito (mismo formato que el botón "Abonar"): reduce el saldo de la tarjeta.
@@ -83,8 +91,23 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
     const datos = { usuario: perfil, categoria: 'Pago Tarjeta', subcategoria: 'Abono', descripcion: 'Abono a tarjeta de crédito', monto: m,
       metodoPago: 'debito', ...fecha(0), tipoMov: 'gasto', tipoAbono: 'tarjeta' };
     aviso(`💳 Abono registrado: ${COP(m)} a la tarjeta`); hablar(`Listo, abono de ${COP(m)} a la tarjeta.`);
-    return addDoc(collection(db, 'gastos'), datos).then(() => { consultas.limpiar(); refrescar(); })
+    return addDoc(collection(db, 'gastos'), datos).then(ref => {
+      guardarUltimo({ col: 'gastos', id: ref.id, txt: `abono de ${COP(m)} a la tarjeta` });
+      consultas.limpiar(); refrescar();
+    })
       .catch(e => decir('❌ No se guardó el abono: ' + (e?.code || e?.message), 'error', 8000));
+  }
+  // Borra el último registro hecho por voz (un solo nivel) y, si había marcado un recordatorio como pagado, lo reabre.
+  async function deshacer() {
+    const u = leerUltimo();
+    if (!u) { aviso('No hay un registro reciente por voz para eliminar.', 'error', 6000); return hablar('No hay nada reciente para eliminar.'); }
+    try {
+      if (u.col && u.id) await deleteDoc(doc(db, u.col, u.id));
+      if (u.marca) await recs.restaurar(u.marca);
+      try { localStorage.removeItem(ULT); } catch {}
+      consultas.limpiar(); recs.limpiar(); refrescar();
+      decir(`🗑️ Eliminado: ${u.txt}${u.marca && u.col ? `. ${u.marca.titulo} vuelve a quedar pendiente` : ''}.`, 'exito', 6000);
+    } catch (e) { decir('❌ No se pudo eliminar: ' + (e?.code || e?.message), 'error', 8000); }
   }
   const consultas = crearConsultas({ db, perfil, cats, fs });
   const recs = crearRecordatorios({ db, perfil, fs });
@@ -101,6 +124,8 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
   // Orden: pregunta ("dime") → recordatorio (fecha a futuro) → gasto/ingreso → "ya pagué X".
   async function procesar(txt) {
     const p = parse(txt, cats), t = norm(txt);
+    // "eliminar anterior" / "borra el último" / "deshacer" → quita lo último registrado por voz
+    if (/\b(elimin\w*|borr\w*|quit\w*|deshac\w*|deshaz|anul\w*)\b.*\b(anterior|ultim\w*)\b|\bdeshacer\b/.test(t)) return deshacer();
     if (p.pregunta) { const r = PEND.test(t) ? await recs.listar() : await consultas.responder(txt); aviso(r, 'info', 10000); return hablar(r); }
     // "abonar 100 mil" / "abono a la tarjeta 200 mil" (pero "abono al préstamo" sigue siendo gasto de Finanzas)
     if (/\babon(ar|o|e|a|amos|ale)\b/.test(t) && (!p.ok || /\b(tarjeta|credito|tc)\b/.test(t))) {
@@ -110,9 +135,19 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
     }
     const rc = parseRecordatorio(txt);
     if (rc?.falta && !p.ok) { aviso('¿Para qué fecha? Ej: "recuérdame pagar la hipoteca el 27 de noviembre"', 'error', 7000); return hablar('¿Para qué fecha?'); }
-    if (rc && !rc.falta) { const m = await recs.crear(rc); refrescar(); return decir(m, 'exito', 6000); } // aparece en el historial (rojo)
-    if (p.ok) { const [, m] = await Promise.all([guardar(p, txt), recs.marcarSiCoincide(txt).catch(() => null)]); if (m) { refrescar(); decir(m, 'exito', 5000, true); } return; }
-    if (/\b(pague|pagado|pagada|ya se pago)\b/.test(t)) { const m = await recs.marcarSiCoincide(txt); if (m) { refrescar(); return decir(m, 'exito', 5000); } }
+    if (rc && !rc.falta) { // aparece en el historial (rojo)
+      const m = await recs.crear(rc); guardarUltimo({ col: 'recordatorios', id: recs.tomarUltimoId(), txt: `recordatorio ${rc.titulo}` });
+      refrescar(); return decir(m, 'exito', 6000);
+    }
+    if (p.ok) {
+      const [, m] = await Promise.all([guardar(p, txt), recs.marcarSiCoincide(txt).catch(() => null)]);
+      const mk = recs.tomarMarca(); if (mk) { const u = leerUltimo(); if (u) guardarUltimo({ ...u, marca: mk }); } // deshacer también reabre el recordatorio
+      if (m) { refrescar(); decir(m, 'exito', 5000, true); } return;
+    }
+    if (/\b(pague|pagado|pagada|ya se pago)\b/.test(t)) {
+      const m = await recs.marcarSiCoincide(txt);
+      if (m) { const mk = recs.tomarMarca(); if (mk) guardarUltimo({ marca: mk, txt: `pago de ${mk.titulo}` }); refrescar(); return decir(m, 'exito', 5000); }
+    }
     // Subcategoría no reconocida → sugerir las más parecidas
     const sug = txt ? sugerir(txt, cats) : [];
     if (sug.length) {

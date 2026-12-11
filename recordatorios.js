@@ -69,11 +69,17 @@ export function crearRecordatorios({ db, perfil, fs: { addDoc, collection, getDo
   };
   const linea = r => `${r.titulo}${r.monto ? ' ' + COP(r.monto) : ''} ${cuando(r.fecha)}`;
 
+  // Para "eliminar anterior": id del último recordatorio creado y estado previo del último marcado como pagado.
+  let ultimoId = null, ultimaMarca = null;
   return {
     async crear(r) {
-      await addDoc(col(), { ...r, pagado: false, usuario: perfil, creado: new Date() }); cache = null;
+      ultimoId = (await addDoc(col(), { ...r, pagado: false, usuario: perfil, creado: new Date() })).id; cache = null;
       return `📅 Recordatorio: ${r.titulo}${r.monto ? ' ' + COP(r.monto) : ''} ${cuando(r.fecha)}${r.mensual ? ', cada mes' : ''}.`;
     },
+    tomarUltimoId() { const x = ultimoId; ultimoId = null; return x; },
+    tomarMarca() { const x = ultimaMarca; ultimaMarca = null; return x; },
+    // Deshace un "marcado como pagado": vuelve a la fecha anterior y pendiente.
+    async restaurar(m) { await updateDoc(doc(db, 'recordatorios', m.id), { fecha: m.fecha, pagado: false }); cache = null; },
     // "dime qué tengo pendiente" → vencidos + próximos 30 días
     async listar() {
       const lim = iso(new Date(hoy0().getTime() + 30 * 864e5)), l = (await pendientes()).filter(r => r.fecha <= lim);
@@ -84,6 +90,7 @@ export function crearRecordatorios({ db, perfil, fs: { addDoc, collection, getDo
       const t = norm(texto), lim = iso(new Date(hoy0().getTime() + 15 * 864e5));
       const r = (await pendientes()).find(r => r.fecha <= lim && norm(r.titulo).split(' ').filter(w => w.length > 2).some(w => new RegExp(`\\b${w}(?:s|es)?\\b`).test(t))); // palabra completa: "gas" no coincide con "gasolina"
       if (!r) return null;
+      ultimaMarca = { id: r.id, fecha: r.fecha, titulo: r.titulo };
       await updateDoc(doc(db, 'recordatorios', r.id), r.mensual ? { fecha: siguienteMes(r.fecha, r.dia) } : { pagado: true }); cache = null;
       return `✔️ ${r.titulo} marcado como pagado${r.mensual ? '; próximo ' + cuando(siguienteMes(r.fecha, r.dia)) : ''}.`;
     },

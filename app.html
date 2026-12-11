@@ -969,9 +969,9 @@
     }, 100);
 
     // Registro por voz (dictado local, sin costo)
-    import('./agente.js?v=12').then(m => m.initAgente({
+    import('./agente.js?v=13').then(m => m.initAgente({
       db, perfil, cats: subcategoriasGasto, ingresos: ['Nomina', 'Prima', 'Prestamo', 'Subsidio', 'Otros'],
-      fs: { addDoc, collection, getDocs, query, where },
+      fs: { addDoc, collection, getDocs, query, where, deleteDoc, doc },
       refrescar: () => { calcularSaldo(); cargarHistorial(); }, mostrarMensaje
     }));
   </script>
