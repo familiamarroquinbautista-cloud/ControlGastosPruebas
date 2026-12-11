@@ -64,17 +64,13 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
   // Aviso en pantalla + lo dice en voz alta
   const decir = (t, tipo, ms, cola) => { aviso(t, tipo, ms); hablar(t, cola); };
 
-  // iPhone (app de acceso directo): el dictado de Apple se bloquea tras un uso: muestra "Te escucho" pero no oye.
-  // Si en 3 s no detecta voz → recarga la página y vuelve a arrancar el dictado solo (hasta 3 veces seguidas).
+  // iPhone (app de acceso directo): el dictado de Apple se bloquea tras un uso. Ciclo pedido por el usuario en cada toque:
+  // recargar → arrancar dictado solo 2 s (en vacío) → recargar → arrancar dictado solo = escucha de verdad.
+  // Fase en sessionStorage 'vozCiclo': '1' = toca el vacío; '2' = toca escuchar.
   const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const AUTO = 'vozAuto', MAX_AUTO = 3;
-  localStorage.removeItem('vozToque'); sessionStorage.removeItem('vozReset'); // restos del método anterior
-  const intentos = () => +(sessionStorage.getItem(AUTO) || 0);
-  const recargarYEscuchar = () => {
-    sessionStorage.setItem(AUTO, intentos() + 1);
-    sessionStorage.setItem('avisoVoz', JSON.stringify(['🔄 Reiniciando micrófono…', 'info', 5000]));
-    location.reload();
-  };
+  const CK = 'vozCiclo';
+  ['vozToque', 'vozAuto'].forEach(k => localStorage.removeItem(k)); ['vozReset', 'vozAuto'].forEach(k => sessionStorage.removeItem(k)); // restos de métodos anteriores
+  const recargarFase = f => { sessionStorage.setItem(CK, f); location.reload(); };
   const previo = sessionStorage.getItem('avisoVoz');
   if (previo) { sessionStorage.removeItem('avisoVoz'); aviso(...JSON.parse(previo)); }
 
@@ -194,7 +190,6 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
     const s = ses = { txt: '', hecho: false, oye: false };
     s.finalizar = () => {
       if (s.hecho) return; s.hecho = true; clearTimeout(s.t); clearTimeout(s.wd); clearTimeout(s.wa); clearTimeout(s.wi);
-      if (s.habla) sessionStorage.removeItem(AUTO); // sí oyó: se reinicia el contador
       if (!s.descartar) procesar(s.txt).catch(e => aviso('❌ ' + (e?.code || e?.message), 'error', 6000));
     };
     s.resultado = e => {
@@ -210,29 +205,30 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
     // Si el micrófono no arranca en 4 s: descartar la instancia y reintentar una vez con una nueva.
     s.wa = setTimeout(() => {
       if (s.oye || s.hecho || ses !== s) return;
-      if (IOS) return; // iPhone: lo maneja s.wi
+      if (IOS) { s.descartar = true; s.finalizar(); try { r.abort(); } catch {} r = null; libre(); return aviso('No te escuché. Toca y habla.', 'error', 5000); }
       s.descartar = true; s.finalizar(); try { r.abort(); } catch {} r = null; libre();
       if (!esReintento) empezar(true); else aviso('El micrófono no responde. Toca de nuevo.', 'error', 5000);
     }, 4000);
-    // iPhone bloqueado: 3 s sin detectar voz → recargar y volver a escuchar solo.
-    if (IOS) s.wi = setTimeout(() => {
-      if (s.habla || s.hecho || ses !== s) return;
-      s.descartar = true; s.finalizar(); try { r.abort(); } catch {} r = null; libre();
-      if (intentos() < MAX_AUTO) return recargarYEscuchar();
-      sessionStorage.removeItem(AUTO); aviso('No te escuché. Toca y habla.', 'error', 5000);
-    }, 3000);
     estado = 'listening'; mic.classList.add('on'); aviso('🎧 Te escucho…', 'info', 0);
     try { r.start(); } catch { try { r = nuevo(); r.start(); } catch { s.descartar = true; s.finalizar(); r = null; libre(); aviso('Micrófono ocupado, toca de nuevo.', 'error', 4000); } }
   }
-  // Tras la recarga automática: arrancar el dictado solo (sin toque).
-  if (IOS && SR && intentos()) setTimeout(() => { aviso('🎧 Te escucho…', 'info', 0); empezar(); }, 400);
+  const fase = IOS && SR ? sessionStorage.getItem(CK) : null;
+  sessionStorage.removeItem(CK);
+  if (fase === '1') setTimeout(() => { // dictado en vacío 2 s y recargar
+    aviso('🎧 Te escucho…', 'info', 0); mic.classList.add('on');
+    const x = new SR(); x.lang = 'es-CO'; x.onerror = () => {};
+    try { x.start(); } catch {}
+    setTimeout(() => { try { x.abort(); } catch {} recargarFase('2'); }, 2000);
+  }, 300);
+  if (fase === '2') setTimeout(() => empezar(), 300); // ahora sí escucha
 
   mic.onclick = () => {
     if (!SR) return aviso('Este navegador no tiene dictado. Usa Chrome, Edge o Safari.', 'error', 6000);
     if (estado === 'listening') return detener(); // tocar mientras escucha: detener y procesar
     if ('speechSynthesis' in window) speechSynthesis.cancel(); // la voz de una respuesta ocupa el audio
+    if (fase === '1') return; // ciclo en curso
+    if (IOS) { aviso('🎧 Te escucho…', 'info', 0); return recargarFase('1'); }
     activarVoz();
-    sessionStorage.removeItem(AUTO); // toque nuevo = contador nuevo
     empezar();
   };
 
