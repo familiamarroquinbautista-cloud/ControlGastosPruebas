@@ -14,6 +14,11 @@ const siguienteMes = (s, dia) => { const d = deIso(s); return iso(diaDelMes(d.ge
 export const TRIGGER = /\b(recuerda\w*|recordar|recordatorio|vence|vencimiento|fecha limite|limite de pago|hay que pagar|tengo que pagar|toca pagar|pagar|recibo)\b/;
 const FECHA = new RegExp(`\\b(?:el |dia )?(\\d{1,2}|primero) de (${MESES.join('|')})(?: de (\\d{4}))?\\b`);
 const MENSUAL = /\b(cada mes|todos los meses|mensual\w*)\b/;
+// Días dictados en letras → cifras ("el dos de cada mes" → "el 2 de cada mes"). Sin "un/una" para no crear montos falsos.
+const DIA_TXT = ('primero:1 primer:1 uno:1 dos:2 tres:3 cuatro:4 cinco:5 seis:6 siete:7 ocho:8 nueve:9 diez:10 once:11 doce:12 trece:13 catorce:14 quince:15 '
+  + 'dieciseis:16 diecisiete:17 dieciocho:18 diecinueve:19 veinte:20 veintiuno:21 veintidos:22 veintitres:23 veinticuatro:24 veinticinco:25 '
+  + 'veintiseis:26 veintisiete:27 veintiocho:28 veintinueve:29 treinta:30').split(' ').map(p => p.split(':'));
+const diasEnCifras = t => DIA_TXT.reduce((s, [w, n]) => s.replace(new RegExp(`\\b${w}\\b`, 'g'), n), t.replace(/\btreinta y uno\b/g, '31'));
 
 /** Frase → {titulo, fecha, monto, mensual, dia} | {falta:'fecha'} | null (no es recordatorio) */
 export function parseRecordatorio(raw, now = new Date()) {
@@ -22,7 +27,7 @@ export function parseRecordatorio(raw, now = new Date()) {
   const h = new Date(now); h.setHours(0, 0, 0, 0);
   let fecha, quitar;
   // Por defecto se repite cada mes (hasta decir "ya pagué"); "solo una vez" lo hace único.
-  const UNA = /\b(solo una|una sola|unica|por una) vez\b/, mens = !UNA.test(t); t = t.replace(UNA, ' ');
+  const UNA = /\b(solo una|una sola|unica|por una) vez\b/, mens = !UNA.test(t); t = diasEnCifras(t.replace(UNA, ' ').replace(/[.,](?!\d)/g, ' '));
   const m = t.match(FECHA);
   if (m) {
     const dia = m[1] === 'primero' ? 1 : +m[1], mes = MESES.indexOf(m[2]);
@@ -32,7 +37,7 @@ export function parseRecordatorio(raw, now = new Date()) {
   } else if (/\bpasado manana\b/.test(t)) { fecha = new Date(h); fecha.setDate(h.getDate() + 2); quitar = 'pasado manana'; }
   else if (/\bmanana\b/.test(t)) { fecha = new Date(h); fecha.setDate(h.getDate() + 1); quitar = 'manana'; }
   else {
-    const d = t.match(/\b(?:el |dia |cada )(\d{1,2})\b/);
+    const d = t.match(/\b(?:el |los |dia |cada |todos los )(\d{1,2})\b/);
     if (d && +d[1] >= 1 && +d[1] <= 31) {
       fecha = diaDelMes(h.getFullYear(), h.getMonth(), +d[1]);
       if (fecha < h) fecha = diaDelMes(h.getFullYear(), h.getMonth() + 1, +d[1]);
@@ -43,7 +48,7 @@ export function parseRecordatorio(raw, now = new Date()) {
   t = t.replace(quitar, ' ');
   const monto = montoDe(t);
   const titulo = t.replace(TRIGGER, ' ').replace(MENSUAL, ' ')
-    .replace(/\b(me|que|pagar|pago|el|la|los|las|de|del|un|una|por|para|en|a|al|y|dia|cada|mil|millones?|pesos|\d[\d.,]*)\b/g, ' ')
+    .replace(/\b(me|que|pagar|pago|el|la|los|las|de|del|un|una|por|para|en|a|al|y|dia|cada|todos|mes|meses|mil|millon|millones|pesos|\d[\d.,]*)\b/g, ' ')
     .replace(/\s+/g, ' ').trim();
   const orig = Object.fromEntries(raw.split(/\s+/).map(w => [norm(w), w.replace(/[^\p{L}\p{N}]/gu, '')])); // recupera tildes
   const tit = titulo.split(' ').map(w => orig[w] || w).join(' ').toLowerCase();
