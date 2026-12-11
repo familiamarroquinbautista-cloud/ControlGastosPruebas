@@ -49,11 +49,8 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
   let vozCache = null;
   const vozEs = () => vozCache ||= speechSynthesis.getVoices().filter(x => /^es/i.test(x.lang)).sort((a, b) => puntaje(b) - puntaje(a))[0] || null;
   if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { vozCache = null; }; // las voces cargan tarde
-  // iPhone: la voz del agente (speechSynthesis) deja el audio de iOS en "solo reproducir" y el dictado deja de oír
-  // hasta cerrar Safari. Prueba: en iPhone el agente no habla (solo aviso en pantalla).
-  const MUDO = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const hablar = (t, cola = false) => new Promise(ok => {
-    if (MUDO || !('speechSynthesis' in window) || !t) return ok(); if (!cola) speechSynthesis.cancel();
+    if (!('speechSynthesis' in window) || !t) return ok(); if (!cola) speechSynthesis.cancel();
     const limpio = t.replace(/[\p{Extended_Pictographic}️]/gu, '').replace(/·/g, ',').replace(/-?\$([\d.]+)/g, '$1 pesos').trim();
     const u = new SpeechSynthesisUtterance(limpio); u.lang = 'es-CO'; const v = vozEs(); if (v) u.voice = v;
     u.onend = u.onerror = ok; setTimeout(ok, 15000); speechSynthesis.speak(u);
@@ -61,12 +58,19 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
   // iPhone/Safari solo dejan hablar si la voz se "activó" dentro de un toque: frase vacía en silencio al primer toque.
   let vozLista = false;
   const activarVoz = () => {
-    if (MUDO || vozLista || !('speechSynthesis' in window)) return; vozLista = true;
+    if (vozLista || !('speechSynthesis' in window)) return; vozLista = true;
     const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u);
   };
   // Aviso en pantalla + lo dice en voz alta
   const decir = (t, tipo, ms, cola) => { aviso(t, tipo, ms); hablar(t, cola); };
 
+  // iPhone (app de acceso directo): tras el 1.er dictado, la voz del agente deja la sesión de audio de iOS en "solo reproducir"
+  // y el dictado ya no oye (recargar no lo arregla; cerrar la app sí). Mantener el micrófono abierto tras el 1.er uso
+  // obliga a iOS a dejarla en "grabar y reproducir". Se libera al salir de la app.
+  const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let micAbierto = null;
+  const sostenerMic = () => { if (IOS && !micAbierto) micAbierto = navigator.mediaDevices?.getUserMedia({ audio: true }).catch(() => (micAbierto = null)); };
+  const soltarMic = () => { micAbierto?.then(st => st?.getTracks?.().forEach(t => t.stop())); micAbierto = null; };
   const previo = sessionStorage.getItem('avisoVoz');
   if (previo) { sessionStorage.removeItem('avisoVoz'); aviso(...JSON.parse(previo)); }
 
@@ -115,7 +119,7 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
   // Al volver a la app (iPhone/Android): recarga completa de la página.
   let oculta = 0;
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { oculta = Date.now(); if (ses) { ses.descartar = true; detener(); } return; }
+    if (document.hidden) { oculta = Date.now(); if (ses) { ses.descartar = true; detener(); } soltarMic(); return; }
     if (Date.now() - oculta > 1000) location.reload(); // volver a la app (minimizada) = recarga completa
   });
   window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); }); // restaurada desde caché
@@ -169,7 +173,7 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
     x.onaudiostart = () => { if (x === r && ses) ses.oye = true; };
     x.onresult = e => { if (x === r && ses) ses.resultado(e); };
     x.onerror = e => { if (x !== r || !ses) return; if (!['no-speech', 'aborted'].includes(e.error)) { ses.descartar = true; aviso('Micrófono: ' + e.error, 'error', 5000); } };
-    x.onend = () => { if (x !== r) return; ses?.finalizar(); libre(); };
+    x.onend = () => { sostenerMic(); if (x !== r) return; ses?.finalizar(); libre(); };
     return x;
   }
   function detener() {
@@ -209,7 +213,7 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
   mic.onclick = () => {
     if (!SR) return aviso('Este navegador no tiene dictado. Usa Chrome, Edge o Safari.', 'error', 6000);
     if (estado === 'listening') return detener(); // tocar mientras escucha: detener y procesar
-    if (!MUDO && 'speechSynthesis' in window) speechSynthesis.cancel(); // la voz de una respuesta ocupa el audio
+    if ('speechSynthesis' in window) speechSynthesis.cancel(); // la voz de una respuesta ocupa el audio
     activarVoz();
     empezar();
   };
