@@ -2,7 +2,6 @@
 import { parse, norm, monto as montoDe, sugerir } from './parser.js?v=12'; // ?v= evita mezclar versiones en caché al publicar
 import { crearConsultas } from './consultas.js';
 import { parseRecordatorio, crearRecordatorios, TRIGGER } from './recordatorios.js?v=13';
-import { crearGrabadora, cargarModelo, motor, progresoCarga } from './voz-local.js?v=16';
 
 export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) {
   const { addDoc, collection, deleteDoc, doc } = fs;
@@ -44,7 +43,7 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
   // Mejor voz en español instalada: prioriza las naturales/neuronales/mejoradas (Edge "Online (Natural)", iPhone "Premium/Mejorada",
   // Google) y evita las robóticas (Eloquence/compactas y voces de novedad de Apple). Latina > España.
   const ROBOT = /compact|eloquence|espeak|eddy|flo\b|grandma|grandpa|reed|rocko|sandy|shelley|abuel|jacques/i;
-  const puntaje = x => (/natural|neural|premium|enhanced|mejorad|siri/i.test(x.name) ? 20 : 0) + (/google/i.test(x.name) ? 8 : 0)
+  const puntaje = x => (/natural|neural|premium|enhanced|mejorad|siri/i.test(x.name + ' ' + x.voiceURI) ? 20 : 0) + (/google/i.test(x.name) ? 8 : 0)
     + (/online/i.test(x.name) ? 6 : 0) + (/^es[-_](co|mx|us|419)/i.test(x.lang) ? 4 : /^es[-_]es/i.test(x.lang) ? 1 : 0)
     + (/paulina|m[oó]nica|dalia|salome|gonzalo|jorge|helena|sabina|juan|diego/i.test(x.name) ? 3 : 0) - (ROBOT.test(x.name) ? 50 : 0);
   let vozCache = null;
@@ -65,8 +64,11 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
   // Aviso en pantalla + lo dice en voz alta
   const decir = (t, tipo, ms, cola) => { aviso(t, tipo, ms); hablar(t, cola); };
 
-  // iPhone: la voz del navegador solo funciona una vez por apertura → se usa grabación + Whisper local (voz-local.js).
+  // iPhone (app de acceso directo): el dictado de Apple solo funciona una vez por carga de página.
+  // Tras cada uso (y cuando termina de hablar) la página se recarga sola y muestra la confirmación: cada toque es "la primera vez".
   const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const trasVoz = () => new Promise(ok => { const t0 = Date.now(), f = () => !window.speechSynthesis?.speaking || Date.now() - t0 > 12000 ? ok() : setTimeout(f, 200); setTimeout(f, 300); });
+  const recargar = () => trasVoz().then(() => { if (ultimo) sessionStorage.setItem('avisoVoz', JSON.stringify(ultimo)); location.reload(); });
   const previo = sessionStorage.getItem('avisoVoz');
   if (previo) { sessionStorage.removeItem('avisoVoz'); aviso(...JSON.parse(previo)); }
 
@@ -115,7 +117,7 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
   // Al volver a la app (iPhone/Android): recarga completa de la página.
   let oculta = 0;
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { oculta = Date.now(); if (ses) { ses.descartar = true; detener(); } grab?.cancelar(); return; }
+    if (document.hidden) { oculta = Date.now(); if (ses) { ses.descartar = true; detener(); } return; }
     if (Date.now() - oculta > 1000) location.reload(); // volver a la app (minimizada) = recarga completa
   });
   window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); }); // restaurada desde caché
@@ -185,7 +187,8 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
     const s = ses = { txt: '', hecho: false, oye: false };
     s.finalizar = () => {
       if (s.hecho) return; s.hecho = true; clearTimeout(s.t); clearTimeout(s.wd); clearTimeout(s.wa);
-      if (!s.descartar) procesar(s.txt).catch(e => aviso('❌ ' + (e?.code || e?.message), 'error', 6000));
+      const fin = s.descartar ? Promise.resolve() : procesar(s.txt).catch(e => aviso('❌ ' + (e?.code || e?.message), 'error', 6000));
+      if (IOS) fin.then(recargar);
     };
     s.resultado = e => {
       if (s.hecho) return; s.oye = true;
@@ -201,6 +204,7 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
     s.wa = setTimeout(() => {
       if (s.oye || s.hecho || ses !== s) return;
       s.descartar = true; s.finalizar(); try { r.abort(); } catch {} r = null; libre();
+      if (IOS) return aviso('Micrófono reiniciado. Toca y habla.', 'info', 5000);
       if (!esReintento) empezar(true); else aviso('El micrófono no responde. Toca de nuevo.', 'error', 5000);
     }, 4000);
     estado = 'listening'; mic.classList.add('on'); aviso('🎧 Te escucho…', 'info', 0);
@@ -213,24 +217,4 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
     activarVoz();
     empezar();
   };
-
-  // iPhone: un toque → graba → detecta silencio → Whisper local → mismo procesamiento.
-  var grab = null;
-  if (IOS && navigator.mediaDevices?.getUserMedia) {
-    grab = crearGrabadora({
-      alEstado: e => {
-        mic.classList.toggle('on', e === 'escuchando');
-        if (e === 'escuchando') aviso(`🎧 Te escucho… (v20 · ${motor})`, 'info', 0);
-        if (e === 'procesando') {
-          aviso('⏳ Procesando…', 'info', 0);
-          const t = setInterval(() => { const p = progresoCarga(); if (p === null) return clearInterval(t); aviso(p < 100 ? `⬇️ Descargando voz ${p}% (solo la primera vez)` : '⚙️ Preparando voz…', 'info', 0); }, 500);
-        }
-      },
-      alTexto: txt => { if (txt) aviso('🎧 ' + txt, 'info', 0); procesar(txt).catch(e => aviso('❌ ' + (e?.code || e?.message), 'error', 6000)); },
-      alError: e => aviso('Voz: ' + (e?.message || e), 'error', 7000)
-    });
-    mic.onclick = () => { if ('speechSynthesis' in window) speechSynthesis.cancel(); activarVoz(); grab.alternar(); };
-    // Precarga silenciosa del modelo (descarga única, luego queda en caché del teléfono).
-    setTimeout(() => cargarModelo().catch(() => {}), 800);
-  }
 }
