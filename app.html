@@ -137,6 +137,16 @@
       background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23b9b9c1' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
       background-repeat:no-repeat;background-position:right 14px center;background-size:14px}
     select option{background:#1b1b1f;color:var(--ink)}
+    /* Celular: subcategoría con buscador */
+    .busca-sub{position:relative}
+    .busca-lista{position:absolute;left:0;right:0;top:calc(100% + 6px);max-height:42vh;overflow-y:auto;-webkit-overflow-scrolling:touch;display:none;z-index:50;
+      background:#1b1b1f;border-radius:14px;box-shadow:0 14px 34px #000a,inset 0 0 0 1px var(--line)}
+    .busca-lista.on{display:block}
+    .busca-lista .g{padding:10px 14px 4px;color:var(--ink-3);font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+    .busca-lista .op{display:block;width:100%;height:auto;margin:0;padding:12px 14px;border:0;border-radius:0;background:none;box-shadow:none;color:var(--ink);font:500 16px/1.2 inherit;text-align:left;cursor:pointer}
+    .busca-lista .op small{margin-left:6px;color:var(--ink-3);font-size:12.5px}
+    .busca-lista .op.sel{background:var(--card-2)}
+    .busca-lista .vacio{padding:12px 14px;color:var(--ink-3);font-size:14px}
     #montoGasto,#montoIngreso{height:60px;font-size:28px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
     .campo-row{display:flex;flex-direction:column;gap:14px}
     .btn-registro{
@@ -465,6 +475,7 @@
         const o = [...select.options].find(o => o.dataset.cat === seleccion[0] && o.value === seleccion[1]);
         if (o) o.selected = true;
       }
+      window.syncBuscaSub?.();
     }
     const categoriaDeSub = () => document.getElementById('subcategoriaGasto').selectedOptions[0]?.dataset.cat || '';
 
@@ -481,6 +492,40 @@
       cat.value = categoriaDeSub();
       catAuto = true;
     };
+
+    // Celular: la subcategoría se busca escribiendo (filtra por coincidencias, sin tildes; también por categoría).
+    // El <select> queda oculto y sigue siendo la fuente de verdad (el resto del código lo lee igual).
+    if (matchMedia('(pointer: coarse)').matches) {
+      const sel = document.getElementById('subcategoriaGasto');
+      const nrm = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      const esc = t => t.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+      const caja = Object.assign(document.createElement('div'), { className: 'busca-sub' });
+      caja.innerHTML = '<input type="search" autocomplete="off" autocorrect="off" enterkeyhint="done" aria-label="Buscar subcategoría"><div class="busca-lista" role="listbox"></div>';
+      sel.after(caja); sel.hidden = true;
+      const inp = caja.querySelector('input'), lista = caja.querySelector('.busca-lista');
+      let vis = [];
+      window.syncBuscaSub = () => { const v = sel.selectedOptions[0]?.value || ''; inp.value = document.activeElement === inp ? inp.value : v; inp.placeholder = v || 'Escribe para buscar…'; };
+      const pintar = () => {
+        const q = nrm(inp.value.trim()), html = []; vis = [];
+        for (const n of sel.children) {
+          const grupo = n.tagName === 'OPTGROUP';
+          if (q && grupo && n.label === 'Recientes') continue; // al buscar, sin duplicados
+          const ops = (grupo ? [...n.children] : [n]).filter(o => !q || nrm(`${o.value} ${o.dataset.cat || ''}`).includes(q));
+          if (!ops.length) continue;
+          if (grupo) html.push(`<div class="g">${esc(n.label)}</div>`);
+          for (const o of ops) html.push(`<button type="button" class="op${o.selected ? ' sel' : ''}" data-i="${vis.push(o) - 1}">${esc(o.value)}${q && grupo ? `<small>${esc(o.dataset.cat || '')}</small>` : ''}</button>`);
+        }
+        lista.innerHTML = html.join('') || '<div class="vacio">Sin coincidencias</div>';
+      };
+      const elegir = o => { o.selected = true; sel.dispatchEvent(new Event('change')); lista.classList.remove('on'); inp.blur(); inp.value = o.value; window.syncBuscaSub(); };
+      inp.addEventListener('focus', () => { inp.value = ''; pintar(); lista.classList.add('on'); lista.scrollTop = 0; });
+      inp.addEventListener('input', () => { pintar(); lista.scrollTop = 0; });
+      inp.addEventListener('blur', () => setTimeout(() => { lista.classList.remove('on'); inp.value = sel.selectedOptions[0]?.value || ''; }, 150));
+      inp.addEventListener('keydown', e => { if (e.key !== 'Enter') return; e.preventDefault(); e.stopPropagation(); if (vis[0] && inp.value.trim()) elegir(vis[0]); else inp.blur(); });
+      lista.addEventListener('pointerdown', e => e.preventDefault()); // no cerrar el teclado/lista antes del toque
+      lista.addEventListener('click', e => { const b = e.target.closest('.op'); if (b) elegir(vis[+b.dataset.i]); });
+      window.syncBuscaSub();
+    }
 
     window.seleccionarMetodoPago = function(metodo) {
       metodoPagoActual = metodo;
