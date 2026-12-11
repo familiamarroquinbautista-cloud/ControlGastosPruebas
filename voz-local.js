@@ -17,12 +17,21 @@ export function cargarModelo(progreso) {
     env.allowLocalModels = false;
     const crear = (device, dtype) => pipeline('automatic-speech-recognition', 'onnx-community/whisper-base', { device, dtype, progress_callback: e => { prog(e); progreso?.(e); } });
     let asr;
-    if (await hayGPU()) {
-      try { asr = await crear('webgpu', { encoder_model: 'fp32', decoder_model_merged: 'q4' }); motor = 'GPU'; }
-      catch { asr = null; } // GPU no compatible → CPU
+    // Guarda anti-cuelgue: si la página murió probando GPU ('gpu?' quedó guardado), se usa CPU para siempre.
+    const K = 'vozMotor', st = localStorage.getItem(K);
+    if (st === 'gpu?') localStorage.setItem(K, 'cpu');
+    if (st !== 'cpu' && st !== 'gpu?' && await hayGPU()) {
+      localStorage.setItem(K, 'gpu?');
+      try {
+        asr = await crear('webgpu', { encoder_model: 'fp32', decoder_model_merged: 'q4' }); motor = 'GPU';
+        await asr(new Float32Array(16000), OPC);
+        localStorage.setItem(K, 'gpu');
+      } catch { asr = null; localStorage.setItem(K, 'cpu'); } // GPU no compatible → CPU
     }
-    if (!asr) { asr = await crear('wasm', 'q8'); motor = 'CPU'; }
-    await asr(new Float32Array(16000), OPC).catch(() => {}); // calentamiento: la 1.ª inferencia es la lenta
+    if (!asr) {
+      asr = await crear('wasm', 'q8'); motor = 'CPU';
+      await asr(new Float32Array(16000), OPC).catch(() => {}); // calentamiento: la 1.ª inferencia es la lenta
+    }
     listo = true;
     return asr;
   }).catch(e => { asrP = null; throw e; });
@@ -76,7 +85,9 @@ export function crearGrabadora({ alEstado, alTexto, alError }) {
     ocupado = true; alEstado('procesando');
     try {
       const asr = await cargarModelo();
+      const gpu = motor === 'GPU'; if (gpu) localStorage.setItem('vozMotor', 'gpu?'); // si muere aquí, próxima vez CPU
       const { text } = await asr(a16k(buf, ctx.sampleRate), OPC);
+      if (gpu) localStorage.setItem('vozMotor', 'gpu');
       alTexto(ALUCINA.test(text) ? '' : text.trim());
     } catch (e) { alError(e); }
     finally { ocupado = false; alEstado('listo'); }

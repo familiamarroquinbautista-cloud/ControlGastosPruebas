@@ -2,7 +2,7 @@
 import { parse, norm, monto as montoDe, sugerir } from './parser.js?v=12'; // ?v= evita mezclar versiones en caché al publicar
 import { crearConsultas } from './consultas.js';
 import { parseRecordatorio, crearRecordatorios, TRIGGER } from './recordatorios.js?v=13';
-import { crearGrabadora, cargarModelo, motor, progresoCarga } from './voz-local.js?v=15';
+import { crearGrabadora, cargarModelo, motor, progresoCarga } from './voz-local.js?v=16';
 
 export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) {
   const { addDoc, collection, deleteDoc, doc } = fs;
