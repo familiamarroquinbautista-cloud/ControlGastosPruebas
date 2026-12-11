@@ -64,13 +64,13 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
   // Aviso en pantalla + lo dice en voz alta
   const decir = (t, tipo, ms, cola) => { aviso(t, tipo, ms); hablar(t, cola); };
 
-  // iPhone (app de acceso directo): el dictado de Apple se bloquea tras un uso. Ciclo pedido por el usuario en cada toque:
-  // recargar → arrancar dictado solo 2 s (en vacío) → recargar → arrancar dictado solo = escucha de verdad.
-  // Fase en sessionStorage 'vozCiclo': '1' = toca el vacío; '2' = toca escuchar.
+  // iPhone (app de acceso directo): tras el 1.er dictado, la voz del agente deja la sesión de audio de iOS en "solo reproducir"
+  // y el dictado ya no oye (recargar no lo arregla; cerrar la app sí). Mantener el micrófono abierto tras el 1.er uso
+  // obliga a iOS a dejarla en "grabar y reproducir". Se libera al salir de la app.
   const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const CK = 'vozCiclo';
-  ['vozToque', 'vozAuto'].forEach(k => localStorage.removeItem(k)); ['vozReset', 'vozAuto'].forEach(k => sessionStorage.removeItem(k)); // restos de métodos anteriores
-  const recargarFase = f => { sessionStorage.setItem(CK, f); location.reload(); };
+  let micAbierto = null;
+  const sostenerMic = () => { if (IOS && !micAbierto) micAbierto = navigator.mediaDevices?.getUserMedia({ audio: true }).catch(() => (micAbierto = null)); };
+  const soltarMic = () => { micAbierto?.then(st => st?.getTracks?.().forEach(t => t.stop())); micAbierto = null; };
   const previo = sessionStorage.getItem('avisoVoz');
   if (previo) { sessionStorage.removeItem('avisoVoz'); aviso(...JSON.parse(previo)); }
 
@@ -119,7 +119,7 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
   // Al volver a la app (iPhone/Android): recarga completa de la página.
   let oculta = 0;
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { oculta = Date.now(); if (ses) { ses.descartar = true; detener(); } return; }
+    if (document.hidden) { oculta = Date.now(); if (ses) { ses.descartar = true; detener(); } soltarMic(); return; }
     if (Date.now() - oculta > 1000) location.reload(); // volver a la app (minimizada) = recarga completa
   });
   window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); }); // restaurada desde caché
@@ -171,10 +171,9 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
   function nuevo() {
     const x = new SR(); x.lang = 'es-CO'; x.interimResults = true; x.maxAlternatives = 1; x.continuous = false;
     x.onaudiostart = () => { if (x === r && ses) ses.oye = true; };
-    x.onspeechstart = () => { if (x === r && ses) ses.habla = true; };
     x.onresult = e => { if (x === r && ses) ses.resultado(e); };
     x.onerror = e => { if (x !== r || !ses) return; if (!['no-speech', 'aborted'].includes(e.error)) { ses.descartar = true; aviso('Micrófono: ' + e.error, 'error', 5000); } };
-    x.onend = () => { if (x !== r) return; ses?.finalizar(); libre(); };
+    x.onend = () => { sostenerMic(); if (x !== r) return; ses?.finalizar(); libre(); };
     return x;
   }
   function detener() {
@@ -189,11 +188,11 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
     if (!r) r = nuevo();
     const s = ses = { txt: '', hecho: false, oye: false };
     s.finalizar = () => {
-      if (s.hecho) return; s.hecho = true; clearTimeout(s.t); clearTimeout(s.wd); clearTimeout(s.wa); clearTimeout(s.wi);
+      if (s.hecho) return; s.hecho = true; clearTimeout(s.t); clearTimeout(s.wd); clearTimeout(s.wa);
       if (!s.descartar) procesar(s.txt).catch(e => aviso('❌ ' + (e?.code || e?.message), 'error', 6000));
     };
     s.resultado = e => {
-      if (s.hecho) return; s.oye = s.habla = true;
+      if (s.hecho) return; s.oye = true;
       // Android a veces repite la frase acumulada en cada resultado: si un trozo contiene lo anterior, lo reemplaza.
       s.txt = [...e.results].reduce((acc, x) => { const v = x[0].transcript.trim(); return norm(v).startsWith(norm(acc)) ? v : (acc + ' ' + v).trim(); }, '');
       aviso('🎧 ' + s.txt, 'info', 0); clearTimeout(s.t);
@@ -205,29 +204,16 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
     // Si el micrófono no arranca en 4 s: descartar la instancia y reintentar una vez con una nueva.
     s.wa = setTimeout(() => {
       if (s.oye || s.hecho || ses !== s) return;
-      if (IOS) { s.descartar = true; s.finalizar(); try { r.abort(); } catch {} r = null; libre(); return aviso('No te escuché. Toca y habla.', 'error', 5000); }
       s.descartar = true; s.finalizar(); try { r.abort(); } catch {} r = null; libre();
       if (!esReintento) empezar(true); else aviso('El micrófono no responde. Toca de nuevo.', 'error', 5000);
     }, 4000);
     estado = 'listening'; mic.classList.add('on'); aviso('🎧 Te escucho…', 'info', 0);
     try { r.start(); } catch { try { r = nuevo(); r.start(); } catch { s.descartar = true; s.finalizar(); r = null; libre(); aviso('Micrófono ocupado, toca de nuevo.', 'error', 4000); } }
   }
-  const fase = IOS && SR ? sessionStorage.getItem(CK) : null;
-  sessionStorage.removeItem(CK);
-  if (fase === '1') setTimeout(() => { // dictado en vacío 2 s y recargar
-    aviso('🎧 Te escucho…', 'info', 0); mic.classList.add('on');
-    const x = new SR(); x.lang = 'es-CO'; x.onerror = () => {};
-    try { x.start(); } catch {}
-    setTimeout(() => { try { x.abort(); } catch {} recargarFase('2'); }, 2000);
-  }, 300);
-  if (fase === '2') setTimeout(() => empezar(), 300); // ahora sí escucha
-
   mic.onclick = () => {
     if (!SR) return aviso('Este navegador no tiene dictado. Usa Chrome, Edge o Safari.', 'error', 6000);
     if (estado === 'listening') return detener(); // tocar mientras escucha: detener y procesar
     if ('speechSynthesis' in window) speechSynthesis.cancel(); // la voz de una respuesta ocupa el audio
-    if (fase === '1') return; // ciclo en curso
-    if (IOS) { aviso('🎧 Te escucho…', 'info', 0); return recargarFase('1'); }
     activarVoz();
     empezar();
   };
