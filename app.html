@@ -381,6 +381,9 @@
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
 
+    // Atajo de Siri: app.html?perfil=Maria&voz=<texto dictado> (Safari no comparte la sesión con la app del ícono)
+    const qPerfil = new URLSearchParams(location.search).get('perfil');
+    if (/^(Maria|Andres)$/.test(qPerfil)) sessionStorage.setItem('perfil', qPerfil);
     const perfil = sessionStorage.getItem('perfil');
     const recs = crearRecordatorios({ db, perfil, fs: { addDoc, collection, getDocs, query, where } });
     
@@ -969,7 +972,7 @@
     }, 100);
 
     // Registro por voz (dictado local, sin costo)
-    import('./agente.js?v=19').then(m => m.initAgente({
+    import('./agente.js?v=20').then(m => m.initAgente({
       db, perfil, cats: subcategoriasGasto, ingresos: ['Nomina', 'Prima', 'Prestamo', 'Subsidio', 'Otros'],
       fs: { addDoc, collection, getDocs, query, where, deleteDoc, doc },
       refrescar: () => { calcularSaldo(); cargarHistorial(); }, mostrarMensaje

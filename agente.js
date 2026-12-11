@@ -217,4 +217,8 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
     activarVoz();
     empezar();
   };
+
+  // Atajo de Siri ("Dictar texto" → abrir app.html?perfil=…&voz=<texto>): procesa el texto una sola vez.
+  const qVoz = new URLSearchParams(location.search).get('voz');
+  if (qVoz) { history.replaceState(null, '', location.pathname); procesar(qVoz).catch(e => aviso('❌ ' + (e?.code || e?.message), 'error', 6000)); }
 }
