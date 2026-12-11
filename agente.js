@@ -36,12 +36,22 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
     tst.style.display = 'block'; if (tipo === 'exito') navigator.vibrate?.(120);
     clearTimeout(aviso.h); if (ms) aviso.h = setTimeout(() => (tst.style.display = 'none'), ms);
   };
-  // Habla y resuelve al terminar (máx. 15 s).
-  const hablar = t => new Promise(ok => {
-    if (!('speechSynthesis' in window)) return ok(); speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(t.replace(/\$([\d.]+)/g, '$1 pesos')); u.lang = 'es-CO';
+  // Habla y resuelve al terminar (máx. 15 s). cola=true: espera a que termine lo anterior en vez de cortarlo.
+  const vozEs = () => { const v = speechSynthesis.getVoices(); return ['es-CO', 'es-MX', 'es-US', 'es-419', 'es-ES'].map(l => v.find(x => x.lang.replace('_', '-') === l)).find(Boolean) || v.find(x => /^es/i.test(x.lang)); };
+  const hablar = (t, cola = false) => new Promise(ok => {
+    if (!('speechSynthesis' in window) || !t) return ok(); if (!cola) speechSynthesis.cancel();
+    const limpio = t.replace(/[\p{Extended_Pictographic}️]/gu, '').replace(/·/g, ',').replace(/-?\$([\d.]+)/g, '$1 pesos').trim();
+    const u = new SpeechSynthesisUtterance(limpio); u.lang = 'es-CO'; const v = vozEs(); if (v) u.voice = v;
     u.onend = u.onerror = ok; setTimeout(ok, 15000); speechSynthesis.speak(u);
   });
+  // iPhone/Safari solo dejan hablar si la voz se "activó" dentro de un toque: frase vacía en silencio al primer toque.
+  let vozLista = false;
+  const activarVoz = () => {
+    if (vozLista || !('speechSynthesis' in window)) return; vozLista = true;
+    const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u);
+  };
+  // Aviso en pantalla + lo dice en voz alta
+  const decir = (t, tipo, ms, cola) => { aviso(t, tipo, ms); hablar(t, cola); };
 
   // iPhone: la voz del navegador solo funciona una vez por apertura → se usa grabación + Whisper local (voz-local.js).
   const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -55,8 +65,10 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
     const datos = ing ? { ...base, tipoIngreso: p.subcategoria, tipoMov: 'ingreso' }
       : { ...base, categoria: p.categoria, subcategoria: p.subcategoria, metodoPago: p.metodo, tipoMov: 'gasto' };
     aviso(`✅ ${ing ? 'Ingreso' : 'Gasto'} registrado: ${COP(p.monto)} · ${ing ? p.subcategoria : p.categoria + ' - ' + p.subcategoria}`);
+    hablar(ing ? `Listo, ingreso de ${COP(p.monto)} por ${p.subcategoria}.`
+      : `Listo, gasto de ${COP(p.monto)} en ${p.categoria}, ${p.subcategoria}${p.metodo === 'credito' ? ', a crédito' : ''}.`);
     return addDoc(collection(db, ing ? 'ingresos' : 'gastos'), datos).then(() => { consultas.limpiar(); refrescar(); })
-      .catch(e => { aviso('❌ No se guardó: ' + (e?.code || e?.message), 'error', 8000); mostrarMensaje('No se guardó el registro', 'error'); });
+      .catch(e => { decir('❌ No se guardó: ' + (e?.code || e?.message), 'error', 8000); mostrarMensaje('No se guardó el registro', 'error'); });
   }
   const consultas = crearConsultas({ db, perfil, cats, fs });
   const recs = crearRecordatorios({ db, perfil, fs });
@@ -75,11 +87,12 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
     const p = parse(txt, cats), t = norm(txt);
     if (p.pregunta) { const r = PEND.test(t) ? await recs.listar() : await consultas.responder(txt); aviso(r, 'info', 10000); return hablar(r); }
     const rc = parseRecordatorio(txt);
-    if (rc?.falta && !p.ok) return aviso('¿Para qué fecha? Ej: "recuérdame pagar la hipoteca el 27 de noviembre"', 'error', 7000);
-    if (rc && !rc.falta) { const m = await recs.crear(rc); refrescar(); return aviso(m, 'exito', 6000); } // aparece en el historial (rojo)
-    if (p.ok) { const [, m] = await Promise.all([guardar(p, txt), recs.marcarSiCoincide(txt).catch(() => null)]); if (m) { refrescar(); aviso(m, 'exito', 5000); } return; }
-    if (/\b(pague|pagado|pagada|ya se pago)\b/.test(t)) { const m = await recs.marcarSiCoincide(txt); if (m) { refrescar(); return aviso(m, 'exito', 5000); } }
+    if (rc?.falta && !p.ok) { aviso('¿Para qué fecha? Ej: "recuérdame pagar la hipoteca el 27 de noviembre"', 'error', 7000); return hablar('¿Para qué fecha?'); }
+    if (rc && !rc.falta) { const m = await recs.crear(rc); refrescar(); return decir(m, 'exito', 6000); } // aparece en el historial (rojo)
+    if (p.ok) { const [, m] = await Promise.all([guardar(p, txt), recs.marcarSiCoincide(txt).catch(() => null)]); if (m) { refrescar(); decir(m, 'exito', 5000, true); } return; }
+    if (/\b(pague|pagado|pagada|ya se pago)\b/.test(t)) { const m = await recs.marcarSiCoincide(txt); if (m) { refrescar(); return decir(m, 'exito', 5000); } }
     aviso(txt ? `No entendí "${txt}". Ej: "almuerzo 25 mil"` : 'No te escuché. Toca y habla.', 'error', 6000);
+    hablar(txt ? 'No te entendí, ¿puedes repetir?' : 'No te escuché.');
   }
 
   // Dictado con UNA instancia reutilizable (iOS falla al crear instancias nuevas o usar abort()).
@@ -133,6 +146,7 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
     if (!SR) return aviso('Este navegador no tiene dictado. Usa Chrome, Edge o Safari.', 'error', 6000);
     if (estado === 'listening') return detener(); // tocar mientras escucha: detener y procesar
     if ('speechSynthesis' in window) speechSynthesis.cancel(); // la voz de una respuesta ocupa el audio
+    activarVoz();
     empezar();
   };
 
@@ -148,7 +162,7 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
       alTexto: txt => { if (txt) aviso('🎧 ' + txt, 'info', 0); procesar(txt).catch(e => aviso('❌ ' + (e?.code || e?.message), 'error', 6000)); },
       alError: e => aviso('Voz: ' + (e?.message || e), 'error', 7000)
     });
-    mic.onclick = () => { if ('speechSynthesis' in window) speechSynthesis.cancel(); grab.alternar(); };
+    mic.onclick = () => { if ('speechSynthesis' in window) speechSynthesis.cancel(); activarVoz(); grab.alternar(); };
     // Precarga silenciosa del modelo (descarga única, luego queda en caché del teléfono).
     setTimeout(() => cargarModelo().catch(() => {}), 800);
   }
