@@ -102,6 +102,30 @@ export function detalle(raw, cats, ing) {
   return r.join(' ');
 }
 
+// Parecido entre palabras (0..1) por distancia de edición; prefijos comunes de 4+ letras suman.
+function parecido(a, b) {
+  if (a === b) return 1;
+  const m = a.length, n = b.length, d = Array.from({ length: m + 1 }, (_, i) => [i, ...Array(n).fill(0)]);
+  for (let j = 1; j <= n; j++) d[0][j] = j;
+  for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++)
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  const base = 1 - d[m][n] / Math.max(m, n);
+  return Math.max(base, a.slice(0, 4) === b.slice(0, 4) && Math.min(m, n) >= 4 ? 0.7 : 0);
+}
+/** Subcategorías más parecidas a lo dicho (cuando no se reconoció ninguna) → [[cat, sub], ...] (máx. 3) */
+export function sugerir(t, cats) {
+  const palabras = norm(t).split(' ').map(w => w.replace(/[^\w]/g, ''))
+    .filter(w => w.length >= 3 && !/^\d/.test(w) && !RELLENO.has(w) && !CONECT.has(w) && !has(W, w) && !has(MULT, w));
+  const res = [];
+  for (const c in cats) for (const s of cats[c]) {
+    if (norm(s) === 'otros') continue;
+    const objetivo = [...norm(s).split(' '), norm(c)].filter(x => x.length >= 3);
+    const p = Math.max(0, ...palabras.flatMap(w => objetivo.map(o => parecido(w, o))));
+    if (p >= 0.55) res.push([c, s, p]);
+  }
+  return res.sort((a, b) => b[2] - a[2]).slice(0, 3).map(([c, s]) => [c, s]);
+}
+
 /** → {pregunta:true} | {tipo:'gasto'|'ingreso', categoria, subcategoria, monto, metodo, dias, desc, ok} */
 export function parse(raw, cats) {
   const t = norm(raw);

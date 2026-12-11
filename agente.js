@@ -1,5 +1,5 @@
 // Registro por voz: dictado del navegador + intérprete local. Sin servicios pagos ($0).
-import { parse, norm } from './parser.js';
+import { parse, norm, monto as montoDe, sugerir } from './parser.js?v=12'; // ?v= evita mezclar versiones en caché al publicar
 import { crearConsultas } from './consultas.js';
 import { parseRecordatorio, crearRecordatorios, TRIGGER } from './recordatorios.js';
 import { crearGrabadora, cargarModelo } from './voz-local.js';
@@ -78,6 +78,14 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
     return addDoc(collection(db, ing ? 'ingresos' : 'gastos'), datos).then(() => { consultas.limpiar(); refrescar(); })
       .catch(e => { decir('❌ No se guardó: ' + (e?.code || e?.message), 'error', 8000); mostrarMensaje('No se guardó el registro', 'error'); });
   }
+  // Abono a la tarjeta de crédito (mismo formato que el botón "Abonar"): reduce el saldo de la tarjeta.
+  function abonar(m) {
+    const datos = { usuario: perfil, categoria: 'Pago Tarjeta', subcategoria: 'Abono', descripcion: 'Abono a tarjeta de crédito', monto: m,
+      metodoPago: 'debito', ...fecha(0), tipoMov: 'gasto', tipoAbono: 'tarjeta' };
+    aviso(`💳 Abono registrado: ${COP(m)} a la tarjeta`); hablar(`Listo, abono de ${COP(m)} a la tarjeta.`);
+    return addDoc(collection(db, 'gastos'), datos).then(() => { consultas.limpiar(); refrescar(); })
+      .catch(e => decir('❌ No se guardó el abono: ' + (e?.code || e?.message), 'error', 8000));
+  }
   const consultas = crearConsultas({ db, perfil, cats, fs });
   const recs = crearRecordatorios({ db, perfil, fs });
   // Sin aviso de pendientes al abrir: ya se ven en rojo en el historial.
@@ -94,11 +102,24 @@ export function initAgente({ db, perfil, cats, fs, refrescar, mostrarMensaje }) 
   async function procesar(txt) {
     const p = parse(txt, cats), t = norm(txt);
     if (p.pregunta) { const r = PEND.test(t) ? await recs.listar() : await consultas.responder(txt); aviso(r, 'info', 10000); return hablar(r); }
+    // "abonar 100 mil" / "abono a la tarjeta 200 mil" (pero "abono al préstamo" sigue siendo gasto de Finanzas)
+    if (/\babon(ar|o|e|a|amos|ale)\b/.test(t) && (!p.ok || /\b(tarjeta|credito|tc)\b/.test(t))) {
+      const m = montoDe(t);
+      if (m >= 100) return abonar(m);
+      aviso('¿Cuánto vas a abonar? Ej: "abonar 100 mil"', 'error', 7000); return hablar('¿Cuánto vas a abonar?');
+    }
     const rc = parseRecordatorio(txt);
     if (rc?.falta && !p.ok) { aviso('¿Para qué fecha? Ej: "recuérdame pagar la hipoteca el 27 de noviembre"', 'error', 7000); return hablar('¿Para qué fecha?'); }
     if (rc && !rc.falta) { const m = await recs.crear(rc); refrescar(); return decir(m, 'exito', 6000); } // aparece en el historial (rojo)
     if (p.ok) { const [, m] = await Promise.all([guardar(p, txt), recs.marcarSiCoincide(txt).catch(() => null)]); if (m) { refrescar(); decir(m, 'exito', 5000, true); } return; }
     if (/\b(pague|pagado|pagada|ya se pago)\b/.test(t)) { const m = await recs.marcarSiCoincide(txt); if (m) { refrescar(); return decir(m, 'exito', 5000); } }
+    // Subcategoría no reconocida → sugerir las más parecidas
+    const sug = txt ? sugerir(txt, cats) : [];
+    if (sug.length) {
+      const ej = `${sug[0][1].toLowerCase()} ${p.monto >= 100 ? COP(p.monto).replace('$', '') : '25 mil'}`;
+      aviso(`No reconocí la categoría. ¿Podría ser ${sug.map(([c, s]) => `${s} (${c})`).join(' o ')}? Repite así: "${ej}"`, 'error', 10000);
+      return hablar(`No reconocí la categoría. ¿Podría ser ${sug.map(x => x[1]).join(' o ')}?`);
+    }
     aviso(txt ? `No entendí "${txt}". Ej: "almuerzo 25 mil"` : 'No te escuché. Toca y habla.', 'error', 6000);
     hablar(txt ? 'No te entendí, ¿puedes repetir?' : 'No te escuché.');
   }

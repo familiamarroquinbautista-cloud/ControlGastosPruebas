@@ -94,6 +94,8 @@
     .saldo-positivo{color:var(--pos)}
     .saldo-negativo{color:var(--neg)}
     .valor.tarjeta{color:var(--acc)}
+    .sub-valor{margin-top:2px;color:var(--ink-3);font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums}
+    .sub-valor:empty{display:none}
     .btn-abono-tarjeta{border:0;border-radius:99px;padding:3px 9px;background:var(--card-2);color:var(--ink);font-size:11.5px;font-weight:600;cursor:pointer;transition:background-color .2s var(--ease),transform .16s var(--ease)}
     .btn-abono-tarjeta:hover{background:rgba(255,255,255,.16)}
     .btn-abono-tarjeta:active{transform:scale(.92)}
@@ -240,6 +242,7 @@
         <div class="detalle-item">
           <div class="label">Tarjeta <button class="btn-abono-tarjeta" onclick="mostrarModalAbono()">Abonar</button></div>
           <div class="valor tarjeta" id="totalGastosTarjeta">$0</div>
+          <div class="sub-valor" id="saldoTarjeta"></div>
         </div>
       </div>
     </div>
@@ -700,6 +703,15 @@
         document.getElementById('totalGastosDebito').innerText = cop(totalGastosDebitoMensual);
         document.getElementById('totalGastosTarjeta').innerText = cop(totalGastosTarjetaMensual);
 
+        // Saldo de la tarjeta (deuda acumulada): todo lo gastado a crédito − todos los abonos
+        let deudaTarjeta = 0;
+        (await getDocs(query(collection(db, "gastos"), where("usuario", "==", perfil)))).forEach(d => {
+          const g = d.data();
+          if (g.metodoPago === 'credito') deudaTarjeta += +g.monto || 0;
+          else if (g.tipoAbono === 'tarjeta') deudaTarjeta -= +g.monto || 0;
+        });
+        document.getElementById('saldoTarjeta').innerText = deudaTarjeta < 0 ? `Saldo a favor ${cop(-deudaTarjeta)}` : `Saldo ${cop(deudaTarjeta)}`;
+
         const diferenciaMensual = totalIngresosMensual - totalGastosDebitoMensual;
         const diferenciaElement = document.getElementById('diferenciaMes');
         diferenciaElement.innerText = cop(diferenciaMensual);
@@ -957,7 +969,7 @@
     }, 100);
 
     // Registro por voz (dictado local, sin costo)
-    import('./agente.js').then(m => m.initAgente({
+    import('./agente.js?v=12').then(m => m.initAgente({
       db, perfil, cats: subcategoriasGasto, ingresos: ['Nomina', 'Prima', 'Prestamo', 'Subsidio', 'Otros'],
       fs: { addDoc, collection, getDocs, query, where },
       refrescar: () => { calcularSaldo(); cargarHistorial(); }, mostrarMensaje
