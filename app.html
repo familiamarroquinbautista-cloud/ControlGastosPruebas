@@ -163,6 +163,26 @@
     .mensaje.exito{background:rgba(94,224,160,.12);color:var(--pos);box-shadow:inset 0 0 0 1px rgba(94,224,160,.3)}
     .mensaje.error{background:rgba(255,122,138,.12);color:var(--neg);box-shadow:inset 0 0 0 1px rgba(255,122,138,.3)}
 
+    /* Gráfica de pastel: gastos por categoría */
+    .torta{margin-top:10px;padding:16px;border-radius:18px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line)}
+    .torta-top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+    .torta-total{font-size:13px;color:var(--ink-2)}
+    .torta-total b{color:var(--ink);font-variant-numeric:tabular-nums}
+    .torta-rango{display:flex;gap:4px;padding:3px;border-radius:99px;background:var(--card-2)}
+    .torta-rango button{border:0;border-radius:99px;padding:5px 11px;background:none;color:var(--ink-2);font-size:12px;font-weight:600;cursor:pointer}
+    .torta-rango button.on{background:rgba(255,255,255,.14);color:var(--ink)}
+    .torta-cuerpo{display:flex;flex-direction:column;align-items:center;gap:14px}
+    .torta svg{width:min(220px,70vw);height:auto;display:block}
+    .torta svg path{cursor:pointer;transition:opacity .15s}
+    .torta svg.foco path:not(.on){opacity:.35}
+    .torta-info{min-height:18px;font-size:13px;color:var(--ink-2);text-align:center}
+    .torta-ley{width:100%;display:flex;flex-direction:column;gap:2px}
+    .torta-ley button{display:grid;grid-template-columns:12px 1fr auto auto;align-items:center;gap:10px;width:100%;padding:7px 6px;border:0;border-radius:10px;background:none;color:var(--ink);font-size:13.5px;text-align:left;cursor:pointer}
+    .torta-ley button.on{background:var(--card-2)}
+    .torta-ley i{width:12px;height:12px;border-radius:4px}
+    .torta-ley .pct{font-weight:700;font-variant-numeric:tabular-nums}
+    .torta-ley .val{color:var(--ink-3);font-size:12.5px;font-variant-numeric:tabular-nums;min-width:84px;text-align:right}
+
     /* Historial */
     .historial-container{display:flex;flex-direction:column;max-height:420px;overflow-y:auto;border-radius:18px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line)}
     .empty-state{padding:24px;text-align:center;color:var(--ink-3);font-size:14px}
@@ -347,6 +367,17 @@
     <div class="seccion">Historial</div>
     <div id="historialContainer" class="historial-container">
       <div class="empty-state">Cargando historial...</div>
+    </div>
+
+    <div class="seccion">Gastos por categoría</div>
+    <div class="torta" id="torta">
+      <div class="torta-top">
+        <div class="torta-total" id="tortaTotal"></div>
+        <div class="torta-rango" role="group" aria-label="Periodo">
+          <button type="button" data-r="mes" class="on">Este mes</button><button type="button" data-r="año">Este año</button>
+        </div>
+      </div>
+      <div class="torta-cuerpo" id="tortaCuerpo"><div class="empty-state">Cargando…</div></div>
     </div>
 
     <span class="home-ind" aria-hidden="true"></span>
@@ -774,6 +805,49 @@
       }
     }
     
+    // Gráfica de pastel: % de gastos por categoría (sin abonos a tarjeta). Máx. 6 porciones + "Otros".
+    let gastosTorta = [], rangoTorta = 'mes';
+    const COLS_TORTA = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23'], GRIS_TORTA = '#8a8a93';
+    document.querySelector('.torta-rango').addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      rangoTorta = b.dataset.r; document.querySelectorAll('.torta-rango button').forEach(x => x.classList.toggle('on', x === b)); pintarTorta();
+    });
+    function pintarTorta() {
+      const mes = new Date().getMonth() + 1, cuerpo = document.getElementById('tortaCuerpo');
+      const suma = {};
+      for (const g of gastosTorta) if (rangoTorta === 'año' || g.mes === mes) suma[g.categoria || 'Otros'] = (suma[g.categoria || 'Otros'] || 0) + +g.monto;
+      let filas = Object.entries(suma).sort((a, b) => b[1] - a[1]);
+      const total = filas.reduce((t, [, v]) => t + v, 0);
+      document.getElementById('tortaTotal').innerHTML = total ? `Total <b>${cop(total)}</b>` : '';
+      if (!total) { cuerpo.innerHTML = `<div class="empty-state">Sin gastos ${rangoTorta === 'mes' ? 'este mes' : 'este año'}</div>`; return; }
+      // Máx. 6 categorías con color; el resto (y la categoría "Otros") van juntas en "Otros", al final y en gris.
+      const top = filas.filter(([c]) => c !== 'Otros').slice(0, 6), resto = total - top.reduce((t, [, v]) => t + v, 0);
+      filas = resto > 0.5 ? [...top, ['Otros', resto]] : top;
+      let i = 0;
+      const datos = filas.map(([c, v]) => ({ c, v, p: v / total, col: c === 'Otros' ? GRIS_TORTA : COLS_TORTA[i++] }));
+      const R = 100, C = 105, pct = p => (p * 100).toFixed(p < .1 ? 1 : 0).replace('.', ',') + '%';
+      let a0 = -Math.PI / 2;
+      const porciones = datos.map((d, k) => {
+        if (d.p >= 0.9999) return `<circle cx="${C}" cy="${C}" r="${R}" fill="${d.col}"/>`;
+        const a1 = a0 + d.p * 2 * Math.PI, xy = a => `${(C + R * Math.cos(a)).toFixed(2)} ${(C + R * Math.sin(a)).toFixed(2)}`;
+        const m = (a0 + a1) / 2, et = d.p >= 0.07 ? `<text x="${(C + R * .64 * Math.cos(m)).toFixed(1)}" y="${(C + R * .64 * Math.sin(m)).toFixed(1)}" text-anchor="middle" dominant-baseline="central" fill="#fff" font-size="13" font-weight="700" pointer-events="none">${pct(d.p)}</text>` : '';
+        const path = `<path data-k="${k}" d="M${C} ${C}L${xy(a0)}A${R} ${R} 0 ${d.p > .5 ? 1 : 0} 1 ${xy(a1)}Z" fill="${d.col}" stroke="#141417" stroke-width="2" stroke-linejoin="round"><title>${d.c}: ${pct(d.p)} · ${cop(d.v)}</title></path>`;
+        a0 = a1; return path + et;
+      });
+      cuerpo.innerHTML = `<svg viewBox="0 0 210 210" role="img" aria-label="Gastos por categoría">${porciones.join('')}</svg>
+        <div class="torta-info" id="tortaInfo">Toca una porción para ver el detalle</div>
+        <div class="torta-ley">${datos.map((d, k) => `<button type="button" data-k="${k}"><i style="background:${d.col}"></i><span>${d.c}</span><span class="pct">${pct(d.p)}</span><span class="val">${cop(d.v)}</span></button>`).join('')}</div>`;
+      const svg = cuerpo.querySelector('svg'), info = cuerpo.querySelector('#tortaInfo');
+      let sel = -1;
+      const enfocar = k => {
+        sel = sel === k ? -1 : k;
+        svg.classList.toggle('foco', sel >= 0);
+        cuerpo.querySelectorAll('[data-k]').forEach(el => el.classList.toggle('on', +el.dataset.k === sel));
+        info.textContent = sel >= 0 ? `${datos[sel].c}: ${pct(datos[sel].p)} · ${cop(datos[sel].v)}` : 'Toca una porción para ver el detalle';
+      };
+      cuerpo.querySelectorAll('[data-k]').forEach(el => el.addEventListener('click', () => enfocar(+el.dataset.k)));
+    }
+
     async function cargarHistorial() {
       try {
         const añoActual = new Date().getFullYear();
@@ -803,6 +877,9 @@
         if (catAuto || !document.getElementById('categoriaGasto').value) {
           actualizarSubcategoriasGasto([categoriaDeSub(), document.getElementById('subcategoriaGasto').value]);
         }
+
+        gastosTorta = gastosSnap.docs.map(d => d.data()).filter(g => !g.tipoAbono && +g.monto > 0);
+        pintarTorta();
 
         let movimientos = [];
         
