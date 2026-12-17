@@ -181,6 +181,13 @@
     .torta-ley button.on{background:var(--card-2)}
     .torta-ley i{width:12px;height:12px;border-radius:4px}
     .torta-ley .pct{font-weight:700;font-variant-numeric:tabular-nums}
+    .torta-sub{width:100%;display:none;flex-direction:column;gap:10px;padding:12px;border-radius:14px;background:var(--card-2)}
+    .torta-sub.on{display:flex}
+    .torta-sub h4{margin:0;font-size:13px;font-weight:700;color:var(--ink)}
+    .torta-sub .fila{display:grid;grid-template-columns:1fr auto auto;gap:4px 10px;align-items:center;font-size:13px}
+    .torta-sub .fila small{color:var(--ink-3);font-size:11.5px;margin-left:4px}
+    .torta-sub .barra{grid-column:1/-1;height:6px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}
+    .torta-sub .barra i{display:block;height:100%;border-radius:99px}
     .torta-ley .val{color:var(--ink-3);font-size:12.5px;font-variant-numeric:tabular-nums;min-width:84px;text-align:right}
 
     /* Historial */
@@ -822,9 +829,11 @@
       if (!total) { cuerpo.innerHTML = `<div class="empty-state">Sin gastos ${rangoTorta === 'mes' ? 'este mes' : 'este año'}</div>`; return; }
       // Máx. 6 categorías con color; el resto (y la categoría "Otros") van juntas en "Otros", al final y en gris.
       const top = filas.filter(([c]) => c !== 'Otros').slice(0, 6), resto = total - top.reduce((t, [, v]) => t + v, 0);
+      const enTop = new Set(top.map(([c]) => c));
       filas = resto > 0.5 ? [...top, ['Otros', resto]] : top;
       let i = 0;
-      const datos = filas.map(([c, v]) => ({ c, v, p: v / total, col: c === 'Otros' ? GRIS_TORTA : COLS_TORTA[i++] }));
+      const datos = filas.map(([c, v]) => ({ c, v, p: v / total, col: c === 'Otros' ? GRIS_TORTA : COLS_TORTA[i++],
+        incluye: g => c === 'Otros' ? !enTop.has(g.categoria || 'Otros') : (g.categoria || 'Otros') === c }));
       const R = 100, C = 105, pct = p => (p * 100).toFixed(p < .1 ? 1 : 0).replace('.', ',') + '%';
       let a0 = -Math.PI / 2;
       const porciones = datos.map((d, k) => {
@@ -835,15 +844,28 @@
         a0 = a1; return path + et;
       });
       cuerpo.innerHTML = `<svg viewBox="0 0 210 210" role="img" aria-label="Gastos por categoría">${porciones.join('')}</svg>
-        <div class="torta-info" id="tortaInfo">Toca una porción para ver el detalle</div>
+        <div class="torta-info" id="tortaInfo">Toca una categoría para ver sus subcategorías</div>
+        <div class="torta-sub" id="tortaSub"></div>
         <div class="torta-ley">${datos.map((d, k) => `<button type="button" data-k="${k}"><i style="background:${d.col}"></i><span>${d.c}</span><span class="pct">${pct(d.p)}</span><span class="val">${cop(d.v)}</span></button>`).join('')}</div>`;
-      const svg = cuerpo.querySelector('svg'), info = cuerpo.querySelector('#tortaInfo');
+      const svg = cuerpo.querySelector('svg'), info = cuerpo.querySelector('#tortaInfo'), subEl = cuerpo.querySelector('#tortaSub');
+      // Detalle de subcategorías de la categoría elegida (en "Otros" se indica la categoría de cada una).
+      const detalle = d => {
+        const m = {};
+        for (const g of gastosTorta) if ((rangoTorta === 'año' || g.mes === mes) && d.incluye(g)) {
+          const k = (g.subcategoria || 'Sin subcategoría') + (d.c === 'Otros' ? '|' + (g.categoria || 'Otros') : '');
+          m[k] = (m[k] || 0) + +g.monto;
+        }
+        const f = Object.entries(m).sort((a, b) => b[1] - a[1]), max = f[0]?.[1] || 1;
+        return `<h4>${d.c} · ${cop(d.v)}</h4>` + f.map(([k, v]) => { const [sub, cat] = k.split('|');
+          return `<div class="fila"><span>${sub}${cat ? `<small>${cat}</small>` : ''}</span><b>${pct(v / d.v)}</b><span class="val">${cop(v)}</span><div class="barra"><i style="width:${(v / max * 100).toFixed(1)}%;background:${d.col}"></i></div></div>`; }).join('');
+      };
       let sel = -1;
       const enfocar = k => {
         sel = sel === k ? -1 : k;
         svg.classList.toggle('foco', sel >= 0);
         cuerpo.querySelectorAll('[data-k]').forEach(el => el.classList.toggle('on', +el.dataset.k === sel));
-        info.textContent = sel >= 0 ? `${datos[sel].c}: ${pct(datos[sel].p)} · ${cop(datos[sel].v)}` : 'Toca una porción para ver el detalle';
+        info.textContent = sel >= 0 ? `${datos[sel].c}: ${pct(datos[sel].p)} del total` : 'Toca una categoría para ver sus subcategorías';
+        subEl.innerHTML = sel >= 0 ? detalle(datos[sel]) : ''; subEl.classList.toggle('on', sel >= 0);
       };
       cuerpo.querySelectorAll('[data-k]').forEach(el => el.addEventListener('click', () => enfocar(+el.dataset.k)));
     }
