@@ -186,6 +186,15 @@
     .torta-sub h4{margin:0;font-size:13px;font-weight:700;color:var(--ink)}
     .torta-sub .fila{display:grid;grid-template-columns:1fr auto auto;gap:4px 10px;align-items:center;font-size:13px}
     .torta-sub .fila small{color:var(--ink-3);font-size:11.5px;margin-left:4px}
+    .torta-sub .fila{cursor:pointer;padding:4px;margin:-4px;border-radius:10px}
+    .torta-sub .fila.on{background:rgba(255,255,255,.06)}
+    .torta-sub .fila>span:first-child::after{content:' ›';color:var(--ink-3)}
+    .torta-sub .fila.on>span:first-child::after{content:' ⌄'}
+    .torta-sub .movs{display:flex;flex-direction:column;gap:6px;margin:-2px 0 4px;padding:8px 10px;border-radius:10px;background:rgba(0,0,0,.22)}
+    .torta-sub .mov{display:grid;grid-template-columns:auto 1fr auto;gap:10px;font-size:12.5px;color:var(--ink-2)}
+    .torta-sub .mov time{color:var(--ink-3);font-variant-numeric:tabular-nums}
+    .torta-sub .mov span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .torta-sub .mov b{color:var(--ink);font-variant-numeric:tabular-nums}
     .torta-sub .barra{grid-column:1/-1;height:6px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}
     .torta-sub .barra i{display:block;height:100%;border-radius:99px}
     .torta-ley .val{color:var(--ink-3);font-size:12.5px;font-variant-numeric:tabular-nums;min-width:84px;text-align:right}
@@ -853,12 +862,24 @@
         const m = {};
         for (const g of gastosTorta) if ((rangoTorta === 'año' || g.mes === mes) && d.incluye(g)) {
           const k = (g.subcategoria || 'Sin subcategoría') + (d.c === 'Otros' ? '|' + (g.categoria || 'Otros') : '');
-          m[k] = (m[k] || 0) + +g.monto;
+          (m[k] ??= { v: 0, items: [] }).v += +g.monto; m[k].items.push(g);
         }
-        const f = Object.entries(m).sort((a, b) => b[1] - a[1]), max = f[0]?.[1] || 1;
-        return `<h4>${d.c} · ${cop(d.v)}</h4>` + f.map(([k, v]) => { const [sub, cat] = k.split('|');
-          return `<div class="fila"><span>${sub}${cat ? `<small>${cat}</small>` : ''}</span><b>${pct(v / d.v)}</b><span class="val">${cop(v)}</span><div class="barra"><i style="width:${(v / max * 100).toFixed(1)}%;background:${d.col}"></i></div></div>`; }).join('');
+        filasSub = Object.entries(m).sort((a, b) => b[1].v - a[1].v);
+        const max = filasSub[0]?.[1].v || 1;
+        return `<h4>${d.c} · ${cop(d.v)}</h4>` + filasSub.map(([k, { v }], j) => { const [sub, cat] = k.split('|');
+          return `<div class="fila" data-s="${j}"><span>${sub}${cat ? `<small>${cat}</small>` : ''}</span><b>${pct(v / d.v)}</b><span class="val">${cop(v)}</span><div class="barra"><i style="width:${(v / max * 100).toFixed(1)}%;background:${d.col}"></i></div></div>`; }).join('');
       };
+      // Tocar una subcategoría: despliega sus gastos (fecha, descripción, monto), del más reciente al más antiguo.
+      let filasSub = [];
+      const fechaDe = g => g.fecha?.toDate ? g.fecha.toDate() : new Date(g.fecha?.seconds * 1000 || 0);
+      subEl.addEventListener('click', e => {
+        const fila = e.target.closest('.fila'); if (!fila) return;
+        const abierto = fila.nextElementSibling?.classList.contains('movs');
+        if (abierto) { fila.nextElementSibling.remove(); fila.classList.remove('on'); return; }
+        const items = [...filasSub[+fila.dataset.s][1].items].sort((a, b) => fechaDe(b) - fechaDe(a));
+        fila.classList.add('on');
+        fila.insertAdjacentHTML('afterend', `<div class="movs">${items.map(g => `<div class="mov"><time>${fechaDe(g).toLocaleDateString('es-CO', { day: '2-digit', month: 'short' })}</time><span>${sinDesc(g.descripcion) ? '—' : String(g.descripcion).replace(/[<>&]/g, '')}</span><b>${cop(g.monto)}</b></div>`).join('')}</div>`);
+      });
       let sel = -1;
       const enfocar = k => {
         sel = sel === k ? -1 : k;
